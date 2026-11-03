@@ -28,4 +28,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "WellnessCoach"
 include(":app", ":wear")
- 
+
