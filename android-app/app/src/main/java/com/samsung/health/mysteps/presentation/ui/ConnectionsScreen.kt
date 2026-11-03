@@ -5,6 +5,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.samsung.health.mysteps.BuildConfig
@@ -24,7 +26,7 @@ fun ConnectionsScreen(viewModel: MainViewModel, onConnect: () -> Unit) {
                 Text("대화를 전송하면 입력한 메시지와 분석에 필요한 선택 날짜의 걸음·수면 기록이 코치 서버, Google Gemini, Firebase로 전송돼요. 컨디션 체크인은 이 기기에만 저장돼요. 자동 백그라운드 업로드는 꺼져 있어요.", style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("대화와 분석 기록 전송 허용", Modifier.weight(1f))
-                    Switch(checked = sharing, onCheckedChange = viewModel::setSharingAllowed)
+                    Switch(checked = sharing, onCheckedChange = viewModel::setSharingAllowed, modifier = Modifier.semantics { contentDescription = "대화와 분석 기록 전송 허용" })
                 }
                 Text("동의를 꺼도 이미 전송된 기록은 삭제되지 않아요. 서버 기록의 삭제·보관 정책은 운영 설정이 필요해요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

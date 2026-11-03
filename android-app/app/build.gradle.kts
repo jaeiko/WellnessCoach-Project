@@ -11,6 +11,7 @@ plugins {
 android {
     namespace = "com.samsung.health.mysteps"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         minSdk = 30

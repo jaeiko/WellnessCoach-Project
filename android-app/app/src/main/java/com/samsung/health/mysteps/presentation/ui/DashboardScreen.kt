@@ -58,6 +58,11 @@ fun DashboardScreen(
                 Text("이번 주", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = { onDateSelected(LocalDate.now()) }) { Text("오늘로") }
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                IconButton(onClick = { onDateSelected(selectedDate.minusWeeks(1)) }) { Icon(Icons.Outlined.ChevronLeft, "이전 주 기록") }
+                Text(selectedDate.format(DateTimeFormatter.ofPattern("yyyy년 M월", Locale.KOREAN)), style = MaterialTheme.typography.labelLarge)
+                IconButton(onClick = { onDateSelected(minOf(selectedDate.plusWeeks(1), LocalDate.now())) }, enabled = selectedDate.isBefore(LocalDate.now().minusDays((LocalDate.now().dayOfWeek.value - 1).toLong()))) { Icon(Icons.Outlined.ChevronRight, "다음 주 기록") }
+            }
             WeekCalendar(weekDays, onDateSelected)
         }
         if (isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("기록을 불러오고 있어요", style = MaterialTheme.typography.bodyMedium) }
