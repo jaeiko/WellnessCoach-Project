@@ -34,33 +34,14 @@ class TheApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
 
-        FirebaseApp.initializeApp(this)
-        val firebaseAppCheck = FirebaseAppCheck.getInstance()
-        firebaseAppCheck.installAppCheckProviderFactory(
-            PlayIntegrityAppCheckProviderFactory.getInstance()
-        )
-
-        // 🔽 [핵심 추가] Firestore 설정을 변경하는 코드를 추가합니다.
-        val firestore = FirebaseFirestore.getInstance()
-        val settings = FirebaseFirestoreSettings.Builder(firestore.firestoreSettings)
-            .setLocalCacheSettings(com.google.firebase.firestore.MemoryCacheSettings.newBuilder().build())
-            .build()
-        firestore.firestoreSettings = settings
-        setupRecurringWork()
+        // Legacy shared-user uploads are cancelled. Cloud sharing requires an explicit chat action.
+        WorkManager.getInstance(applicationContext).cancelUniqueWork(HealthDataSyncWorker.WORK_NAME)
+        if (!BuildConfig.WELLNESS_DEMO) {
+            FirebaseApp.initializeApp(this)
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance()
+            )
+        }
     }
 
-    private fun setupRecurringWork() {
-        // 1. 작업 요청 만들기: 1시간마다 HealthDataSyncWorker를 실행하도록 설정합니다.
-        // (안드로이드 제약 상 최소 반복 주기는 15분입니다.)
-        val repeatingRequest = PeriodicWorkRequestBuilder<HealthDataSyncWorker>(15, TimeUnit.MINUTES)
-            .build()
-
-        // 2. WorkManager에 작업 예약
-        // ExistingPeriodicWorkPolicy.KEEP은 동일한 이름의 작업이 이미 예약되어 있다면, 기존 작업을 유지하고 새 요청을 무시합니다.
-        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
-            HealthDataSyncWorker.WORK_NAME, // 작업의 고유 이름
-            ExistingPeriodicWorkPolicy.KEEP,
-            repeatingRequest
-        )
-    }
 }

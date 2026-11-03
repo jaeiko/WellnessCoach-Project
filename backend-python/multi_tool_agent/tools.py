@@ -1,3 +1,5 @@
+from contextvars import ContextVar
+from zoneinfo import ZoneInfo
 import json
 import os
 import requests
@@ -38,42 +40,12 @@ def _initialize_cache_if_needed():
         print("✅ 캐시 로드 완료!")
 
 
+HEALTH_CONTEXT: ContextVar[dict] = ContextVar("health_context", default={})
+
+
 def get_health_data() -> str:
-    """
-    사용자의 건강 데이터를 가져옵니다. 
-    1. Firestore에서 프로필 조회 -> 2. 실패 시 로컬 파일 조회 -> 3. 모두 실패 시 오류 반환
-    """
-    print("TOOL CALLED: get_health_data()")
-
-    # 1. DB에서 프로필을 먼저 시도합니다.
-    db = initialize_firebase()
-    user_profile = get_user_profile(db, "user_1")
-
-    # 2. DB에 프로필이 있는 경우 (성공!)
-    if user_profile:
-        print("INFO: Firestore에서 사용자 프로필을 성공적으로 가져왔습니다.")
-        try:
-            # 나머지 데이터는 로컬 파일에서 가져와 결합합니다.
-            with open("backend-python/data/sample_data.json", "r", encoding="utf-8") as f:
-                health_data = json.load(f)
-                health_data['user_profile'] = user_profile
-                return json.dumps(health_data, ensure_ascii=False)
-        except FileNotFoundError:
-            # 로컬 파일이 없어도 프로필만으로 응답할 수 있도록 구성
-            return json.dumps({"user_profile": user_profile}, ensure_ascii=False)
-
-    # 3. DB에 프로필이 없는 경우 (대체 방안 시도)
-    else:
-        print("WARNING: Firestore에 프로필이 없어 로컬 sample_data.json을 사용합니다.")
-        try:
-            # 로컬 샘플 데이터 전체를 사용합니다.
-            with open("data/sample_data.json", "r", encoding="utf-8") as f:
-                health_data = json.load(f)
-                return json.dumps(health_data, ensure_ascii=False)
-        except FileNotFoundError:
-            # 4. 로컬 파일도 없는 경우 (최종 실패)
-            print("ERROR: DB와 로컬에서 모두 사용자 데이터를 찾을 수 없습니다.")
-            return json.dumps({"error": "DB와 로컬 파일 모두에 사용자 데이터가 존재하지 않습니다."})
+    """Return only the current authenticated request's measured data, never samples."""
+    return json.dumps(HEALTH_CONTEXT.get() or {"notice": "건강 기록이 제공되지 않았습니다. 수치를 추정하지 마세요."}, ensure_ascii=False)
 
 
 # multi_tool_agent/tools.py
@@ -116,56 +88,38 @@ def Youtube(query: str) -> str:
 
 
 def convert_natural_time_to_iso(time_expression: str) -> str:
-    """
-    "오늘 저녁 7시 30분", "모레 20:15", "25.08.25 20시" 등 다양한 자연어 시간 표현을
-    'YYYY-MM-DDTHH:MM:SS' 형식의 ISO 문자열로 변환합니다.
-    """
-    print(f"TOOL CALLED: convert_natural_time_to_iso(expression='{time_expression}')")
-    
-    # ▼▼▼ [핵심 추가] 입력된 시간 표현을 전처리하는 부분 ▼▼▼
-    processed_expression = time_expression
-    
-    # 1. "HH:MM" 형식을 "HH시 MM분"으로 변경 (예: "08:30" -> "08시 30분")
-    processed_expression = re.sub(r'(\d{1,2}):(\d{2})', r'\1시 \2분', processed_expression)
-    
-    # 2. 날짜 구분자 '.'를 '-'로 변경 (예: "25.08.26" -> "25-08-26")
-    # 년도가 2자리일 경우 '20'을 앞에 붙여줌 (예: "25-08-26" -> "2025-08-26")
-    def fix_year(match):
-        year = match.group(1)
-        if len(year) == 2:
-            return f"20{year}{match.group(2)}"
-        return match.group(0)
-    processed_expression = re.sub(r'(\d{2,4})[.\s]+(\d{1,2})[.\s]+(\d{1,2})', r'\1-\2-\3', processed_expression)
-    processed_expression = re.sub(r'(\d{2})-\d{1,2}-\d{1,2}', fix_year, processed_expression)
+    """Convert an explicit Korean date/time, e.g. 오늘 저녁 7시 30분 or 25.08.25 20시.
 
-    print(f"전처리된 시간 표현: '{processed_expression}'")
-    # ▲▲▲ 전처리 로직 끝 ▲▲▲
-
+    Ambiguous or invalid dates are rejected rather than replaced with the current date.
+    """
+    text = time_expression.strip()
+    pattern = (r"(?:(?P<year>\d{2}|\d{4})[.\-](?P<month>\d{1,2})[.\-](?P<day>\d{1,2})|"
+               r"(?P<relative>오늘|내일|모레|어제))\s*[T ]?\s*"
+               r"(?P<period>오전|오후|아침|저녁|밤)?\s*(?P<hour>\d{1,2})"
+               r"(?:시(?:\s*(?P<kminute>\d{1,2})분?)?|:(?P<minute>\d{2})(?::(?P<second>\d{2}))?)")
+    match = re.fullmatch(pattern, text)
+    if not match:
+        return "오류: 날짜와 시간을 구체적으로 알려주세요. 예: 내일 오후 7시 30분"
     try:
-        now = datetime.datetime.now()
-        
-        # [수정] 전처리된 표현식을 dateparser에 전달
-        parsed_time = dateparser.parse(
-            processed_expression, # 수정된 부분
-            languages=['ko'],
-            settings={'PREFER_DATES_FROM': 'future',
-                      'TIMEZONE': 'Asia/Seoul', 'RELATIVE_BASE': now}
-        )
-        if parsed_time:
-            # 성공적으로 변환된 경우
-            iso_format = parsed_time.strftime('%Y-%m-%dT%H:%M:%S')
-            print(f"✅ 변환 성공: {iso_format}")
-            return iso_format
+        data = match.groupdict()
+        now = datetime.datetime.now(ZoneInfo("Asia/Seoul"))
+        if data["relative"]:
+            date = now.date() + datetime.timedelta(days={"오늘": 0, "내일": 1, "모레": 2, "어제": -1}[data["relative"]])
         else:
-            # dateparser가 변환에 실패한 경우
-            error_msg = f"오류: '{time_expression}'을(를) 시간으로 해석할 수 없습니다."
-            print(f"❌ 변환 실패: {error_msg}")
-            return error_msg
-            
-    except Exception as e:
-        error_msg = f"시간 변환 중 오류 발생: {e}"
-        print(f"❌ 변환 실패: {error_msg}")
-        return error_msg
+            year = int(data["year"])
+            if year < 100:
+                year += 2000
+            date = datetime.date(year, int(data["month"]), int(data["day"]))
+        hour = int(data["hour"])
+        if data["period"]:
+            if not 1 <= hour <= 12:
+                raise ValueError("Invalid 12-hour time")
+            hour = hour % 12 + (12 if data["period"] in {"오후", "저녁", "밤"} else 0)
+        result = datetime.datetime.combine(date, datetime.time(hour, int(data["minute"] or data["kminute"] or 0), int(data["second"] or 0)))
+        return result.isoformat()
+    except ValueError:
+        return "오류: 유효한 날짜와 시간을 알려주세요."
+
 
 def _get_calendar_credentials() -> Credentials | None:
     """
@@ -282,7 +236,7 @@ def get_weather(location: str) -> str:
     url = f"https://api.openweathermap.org/data/2.5/weather?q={location}&appid={api_key}&lang=kr&units=metric"
 
     try:
-        response = requests.get(url)
+        response = requests.get(url, timeout=10)
         response.raise_for_status()
         data = response.json()
 
@@ -322,7 +276,7 @@ def search_naver_news(query: str) -> str:
     }
 
     try:
-        response = requests.get(url, headers=headers, params=params)
+        response = requests.get(url, headers=headers, params=params, timeout=10)
         response.raise_for_status()
         data = response.json()
 
@@ -373,7 +327,7 @@ def find_nearby_places(query: str) -> str:
     }
 
     try:
-        response = requests.get(url, headers=headers, params=params)
+        response = requests.get(url, headers=headers, params=params, timeout=10)
         response.raise_for_status()
 
         data = response.json()

@@ -21,9 +21,7 @@ class ReadSleepDataUseCase @Inject constructor(
     private val TAG = "ReadSleepDataUseCase"
 
     suspend operator fun invoke(date: LocalDate): SleepData? {
-        val yesterday = LocalDate.now().minusDays(1)
-        val startTime = yesterday.atTime(12, 0) // 어제 정오
-        val endTime = LocalDate.now().atTime(11, 59) // 오늘 정오
+        val (startTime, endTime) = sleepWindow(date)
 
         val timeFilter = LocalTimeFilter.of(startTime, endTime)
 
@@ -36,23 +34,18 @@ class ReadSleepDataUseCase @Inject constructor(
             // 튜토리얼의 readSleep 로직을 여기에 통합
             val result = healthDataStore.readData(request)
 
-            val sleepSession = result.dataList.firstOrNull() ?: run {
-                Log.d(TAG, "수면 데이터가 없습니다.")
-                return null
-            }
-
-            // 튜토리얼의 prepareSleepResult 로직을 여기에 통합
-            val duration = sleepSession.getValue(DataType.SleepType.DURATION) ?: Duration.ZERO
-            val totalMinutes = duration.toMinutes().toInt()
-
-            val sdkSleepSessions = sleepSession.getValue(DataType.SleepType.SESSIONS) ?: emptyList()
+            if (result.dataList.isEmpty()) return null
+            val totalMinutes = result.dataList.sumOf { point ->
+                (point.getValue(DataType.SleepType.DURATION) ?: Duration.ZERO).toMinutes()
+            }.toInt()
+            val sdkSleepSessions = result.dataList.flatMap { it.getValue(DataType.SleepType.SESSIONS) ?: emptyList() }
             val stages = extractStages(sdkSleepSessions)
 
             Log.d(TAG, "수면 데이터 읽기 성공: 총 ${totalMinutes}분, 단계 ${stages.size}개")
             SleepData(totalMinutes, stages)
         } catch (e: Exception) {
             Log.e(TAG, "수면 데이터 읽기 중 오류 발생", e)
-            null
+            throw e
         }
     }
 

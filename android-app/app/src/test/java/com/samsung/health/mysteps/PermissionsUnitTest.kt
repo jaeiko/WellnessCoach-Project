@@ -29,7 +29,8 @@ class PermissionsUnitTest {
 
         val permissions = setOf(
             Permission.of(DataTypes.STEPS, AccessType.READ),
-            Permission.of(DataTypes.STEPS_GOAL, AccessType.READ)
+            Permission.of(DataTypes.STEPS_GOAL, AccessType.READ),
+            Permission.of(DataTypes.SLEEP, AccessType.READ)
         )
         assertEquals(permissions, Permissions.PERMISSIONS)
     }

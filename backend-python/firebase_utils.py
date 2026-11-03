@@ -4,6 +4,7 @@ import firebase_admin
 from firebase_admin import credentials, firestore
 from datetime import datetime
 import json
+import os
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 
@@ -17,7 +18,8 @@ def initialize_firebase():
         firebase_admin.get_app()
     except ValueError:
         # 초기화되지 않았다면, 서비스 계정 키를 사용하여 초기화
-        cred = credentials.Certificate("firebase_credentials.json")
+        key_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+        cred = credentials.Certificate(key_path) if key_path else credentials.ApplicationDefault()
         firebase_admin.initialize_app(cred)
 
     return firestore.client()
@@ -92,28 +94,21 @@ def save_conversation_turn(db, user_id: str, session_id: str, user_query: str, a
     print(f"💬 Firestore에 대화 저장 완료: {user_id}/{session_id}/{timestamp_doc_id}")
 
 
-def get_conversation_history(db, user_id: str, limit: int = 10) -> list:
-    """
-    Firestore에서 특정 사용자의 모든 세션을 통틀어 최근 대화 기록을 가져옵니다.
-    """
-    history_ref = db.collection_group('conversation_history').where(
-        filter=FieldFilter('user_id', '==', user_id)
-    ).order_by(
-        'timestamp', direction=firestore.Query.DESCENDING
-    ).limit(limit)
-
-    docs = history_ref.stream()
-    history = []
+def get_conversation_history(db, user_id: str, limit: int = 10, session_id: str | None = None) -> list:
+    """Return oldest-to-newest complete turns within this user's session."""
+    if session_id is None:
+        raise ValueError("session_id is required")
+    docs = (db.collection('users').document(user_id).collection('sessions')
+            .document(session_id).collection('conversation_history')
+            .order_by('timestamp', direction=firestore.Query.DESCENDING).limit(limit).stream())
+    turns = []
     for doc in docs:
         data = doc.to_dict()
         ai_text = data.get('ai_response', '')
         try:
-            ai_data = json.loads(ai_text)
-            ai_text = ai_data.get('response_for_user', ai_text)
-        except json.JSONDecodeError:
-            pass
-
-        history.append(f"User: {data.get('user_query')}")
-        history.append(f"AI: {ai_text}")
-
-    return list(reversed(history))
+            from server import parse_response
+            ai_text, _ = parse_response(ai_text)
+        except (ValueError, TypeError):
+            continue
+        turns.append([f"User: {data.get('user_query', '')}", f"AI: {ai_text}"])
+    return [line for turn in reversed(turns) for line in turn]

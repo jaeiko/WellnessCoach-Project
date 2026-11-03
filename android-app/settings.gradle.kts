@@ -1,6 +1,5 @@
 @file:Suppress("UnstableApiUsage")
 
-include(":wear")
 
 
 pluginManagement {
@@ -27,6 +26,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "My Steps"
-include(":app")
- 
+rootProject.name = "WellnessCoach"
+include(":app", ":wear")
+

@@ -24,7 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDateTime
 
-class ReadGroupedStepsByTimeRangeUseCase {
+class GroupRequestUnitTest {
     private val healthDataStore: HealthDataStore = mockk(relaxed = true)
     private val readGroupedStepsByTimeRangeUseCase =
         ReadGroupedStepsByTimeRangeUseCase(healthDataStore)

@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.samsung.health.multisensortracking"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.samsung.health.multisensortracking"
@@ -38,11 +39,12 @@ android {
     useLibrary("wear-sdk")
     buildFeatures {
         compose = true
-        dataBinding = true
+        viewBinding = true
     }
 }
 
 dependencies {
+    implementation("androidx.wear:wear:1.3.0")
     implementation(files("libs/samsung-health-sensor-api-1.4.0.aar"))
     implementation(libs.core.ktx)
     implementation(libs.play.services.wearable)

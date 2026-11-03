@@ -62,3 +62,9 @@ token.json
 
 # PEM key files
 *.pem
+
+# Local and instrumentation artifacts
+/android-app/wear/build/
+/test-results/
+.pytest_cache/
+/android-app/.kotlin/
