@@ -12,12 +12,28 @@ Android에서 하루 걸음·수면 기록을 돌아보고, 대화를 통해 작
 
 심박수 수집, Wear OS→모바일 데이터 동기화, 위험 자동 감지, 알림, 캘린더 등록은 현재 완성된 앱 기능이 아닙니다. Wear 모듈은 독립 센서 예제입니다. 기존 공용 `user_1` 자동 업로드와 공용 Calendar OAuth 도구 연결은 제거했습니다.
 
-## 실제 에뮬레이터 화면
+## 업데이트된 UI
 
-아래 수치는 모두 합성 데모 기록입니다. [검증 기록](docs/VALIDATION.md)에서 다크 모드와 작은 화면도 확인할 수 있습니다.
+하단 탐색은 **기록 · 코치 · 설정**으로 구성했습니다. 날짜별 걸음·수면, 누락 기록 안내, 채팅 대기·재시도, 개인정보 설정을 분리했습니다. 컨디션 체크인은 날짜별로 기기에만 저장됩니다.
 
-<img src="docs/screenshots/dashboard-demo.png" width="280" alt="하루 기록 데모 화면" />
-<img src="docs/screenshots/coach-demo.png" width="280" alt="코치 대화 데모 화면" />
+아래는 실제 Android 에뮬레이터에서 캡처한 화면이며, 수치와 대화는 **합성 데모 데이터**입니다. 실기기 센서나 Gemini 응답의 검증 자료가 아닙니다.
+
+### 기록과 코치
+
+<img src="docs/screenshots/dashboard-demo.png" width="280" alt="날짜 선택과 걸음·수면 기록을 표시하는 데모 대시보드" />
+<img src="docs/screenshots/coach-demo.png" width="280" alt="데모 서버의 응답을 표시하는 코치 대화 화면" />
+
+### 개인정보와 컨디션 체크인
+
+<img src="docs/screenshots/privacy-demo.png" width="280" alt="데이터 출처와 외부 전송 범위를 설명하는 설정 화면" />
+<img src="docs/screenshots/checkin-demo.png" width="280" alt="앱 재실행 후에도 유지된 날짜별 컨디션 체크인" />
+
+### 다크 모드와 작은 화면
+
+<img src="docs/screenshots/dashboard-dark-demo.png" width="280" alt="다크 모드 기록 화면" />
+<img src="docs/screenshots/compact-dark-demo.png" width="220" alt="320dp 폭과 글자 130% 상태의 기록 화면" />
+
+[검증 기록과 한계](docs/VALIDATION.md)에는 페르소나별 확인 범위와 테스트 결과를 정리했습니다.
 
 ## 빠른 실행: 데모
 
@@ -73,6 +89,94 @@ service cloud.firestore {
 ```
 
 메시지와 분석 요청의 선택 날짜 걸음·수면 데이터는 코치 서버와 Gemini로 전달되며, 대화는 Firestore에 저장됩니다. 대화 이력은 사용자·세션별로 분리합니다. 전송 동의를 꺼도 기존 서버 기록은 삭제되지 않습니다. **운영 전 보관 기간, 삭제·탈퇴, 계정 복구, 레이트 제한과 접근 통제를 확정해야 합니다.** 자동 백그라운드 업로드는 비활성화했으며 기존 예약 작업도 취소합니다.
+
+## 실연동 검증 준비 체크리스트
+
+2026-11-03 기준 코드와 공식 문서를 대조한 준비 목록입니다. 아래 설정을 준비해도 실제 계정·기기의 호환성과 응답 성공은 실호출로 확인해야 합니다. **현재 제공한 데모 APK는 실연동용이 아니므로 `wellnessDemo=false`로 다시 빌드해야 합니다.**
+
+### 1. Google Gemini
+
+- Google 계정과 Google AI Studio에서 사용할 프로젝트, 해당 프로젝트의 Gemini API 키를 준비합니다. 서버의 `GOOGLE_API_KEY`로 설정합니다. Firebase 앱 설정의 API 키와는 용도가 다릅니다.
+- `GEMINI_MODEL`에는 그 계정에서 실제 호출 가능한 모델 ID를 지정합니다. 코드의 기본값은 접근 권한을 보장하지 않습니다. 프로젝트의 할당량, 무료/유료 사용 조건, 필요한 결제 설정과 예산 알림을 확인합니다.
+- 키는 서버 환경 변수 또는 로컬 `backend-python/multi_tool_agent/.env`에 저장합니다. Android APK, README, 채팅에 키 값을 넣지 않습니다. 현재 고정된 SDK 버전과 발급받은 키·모델의 호환성은 실제 호출로 검증합니다.
+
+근거: [Gemini 키 생성·관리](https://aistudio.google.com/docs/api-key), [모델 지원 일정](https://aistudio.google.com/docs/deprecations).
+
+### 2. Firebase / Google Cloud
+
+- 테스트용 Firebase 프로젝트를 준비하고 Android 앱을 패키지명 **`com.samsung.health.mysteps`**로 등록합니다. 다운로드한 `google-services.json`을 `android-app/app/`에 배치합니다. 기존 저장소의 파일을 본인의 계정 설정으로 간주하지 않습니다.
+- Authentication의 로그인 제공업체에서 **Anonymous(익명)**를 활성화합니다. 현재 앱은 Google 로그인 버튼 대신 익명 로그인을 사용합니다.
+- Cloud Firestore의 기본 `(default)` 데이터베이스를 만들고 지역과 사용량을 설정합니다. 앱과 서버가 같은 Firebase 프로젝트를 사용하도록 맞춥니다.
+- 서버에서는 해당 프로젝트의 Firestore 읽기·쓰기 권한을 가진 전용 서비스 계정 또는 ADC를 준비합니다. 서비스 계정 JSON은 저장소 밖에 두고 `GOOGLE_APPLICATION_CREDENTIALS`로 절대 경로를 지정합니다. 이 파일은 Android용 `google-services.json`과 다릅니다.
+- 앞 절의 사용자별 Firestore 규칙을 검토·배포합니다. 서버 Admin SDK는 별도의 IAM 권한으로 접근하므로 클라이언트 규칙만으로 서버 접근이 제한되지는 않습니다.
+- 저장소에 이미 추적 중인 `google-services.json`을 개인 설정으로 교체하면 Git diff에 나타납니다. 설정 파일의 값은 채팅에 붙이지 않고, 커밋 대상에서도 별도로 검토합니다. 서비스 계정 개인 키는 커밋하지 않습니다.
+
+**App Check 주의점:** 현재 실제 모드 앱은 Play Integrity 제공자를 초기화하지만, 디버그 제공자 전환과 FastAPI의 App Check 토큰 검증은 구현하지 않았습니다. Firebase ID 토큰 인증과 App Check는 별개입니다. 개발용으로 직접 설치한 APK가 Play Integrity 검증을 통과한다고 가정하면 안 됩니다. 테스트 프로젝트에서 제품별 enforcement 상태를 먼저 확인하고, 개발 검증은 디버그 제공자 구현·테스트 토큰 등록 후 진행하거나 enforcement를 적용하지 않은 테스트 환경을 사용합니다. 운영 enforcement는 Play Integrity 등록, 서명 SHA-256 및 배포 방식에 맞는 verdict 설정을 확인한 다음 적용합니다.
+
+근거: [익명 인증](https://firebase.google.com/docs/auth/android/anonymous-auth), [서버 Admin SDK 설정](https://firebase.google.com/docs/admin/setup), [Firestore 서버 보안](https://firebase.google.com/docs/firestore/security/rules-conditions#authentication), [Play Integrity 설정](https://firebase.google.com/docs/app-check/android/play-integrity-provider), [개발용 App Check](https://firebase.google.com/docs/app-check/android/debug-provider).
+
+### 3. Android 휴대전화와 Samsung Health
+
+- **이 앱의 최소 조건은 Android 11(API 30)**인 실제 휴대전화입니다. Galaxy 휴대전화와 Galaxy Watch 조합은 초기 검증 구성을 단순하게 만들지만, Data SDK 자체가 삼성 휴대전화만을 요구하는 것은 아닙니다.
+- Samsung Health를 설치·업데이트하고, 걸음 기록과 워치에서 동기화된 수면 기록이 Samsung Health 앱 자체에 보이는지 먼저 확인합니다. 수면 검증에는 최소 한 번의 실제 수면 기록을 준비합니다.
+- 현재 공식 Data SDK 안내는 Samsung Health **6.30.2 이상**, 에뮬레이터 미지원입니다. 저장소에 포함된 Data SDK는 **1.0.0**, 공식 안내의 다운로드 버전은 **1.1.0**으로 차이가 있으므로 현재 기기와의 호환성 또는 SDK 업데이트 필요성은 실기기에서 확인합니다.
+- 삼성 연동은 일반 REST API 키가 아니라 앱 **패키지명·서명 SHA-256·허용 데이터 범위**를 맞추는 방식입니다. 개발·디버그 검증은 Samsung Health의 Data SDK 읽기 개발 모드를 사용하고, 일반 사용자 배포에는 파트너 등록 조건을 확인해야 합니다. 개발 모드는 일반 사용자용 설정이 아닙니다.
+- 앱에서 Samsung Health 권한을 연결하고 **걸음, 걸음 목표, 수면** 읽기를 허용합니다. Android USB 디버깅과 Samsung Health SDK 개발 모드는 서로 다른 설정입니다.
+
+근거: [Data SDK 지원 조건](https://developer.samsung.com/health/data/overview.html), [Data SDK 개발자 모드](https://developer.samsung.com/health/data/guide/developer-mode.html).
+
+### 4. Galaxy Watch 센서 앱
+
+- Samsung의 Wear OS를 사용하는 **Galaxy Watch4 이후 계열 실기기**, 충전기, 휴대전화와의 페어링 환경을 준비합니다. 구형 Tizen 워치와 에뮬레이터는 이 Sensor SDK 검증 대상이 아닙니다. 기기별 센서 지원 범위는 capability 조회 결과로 확인합니다.
+- Galaxy Wearable로 페어링하고 Samsung Health 및 워치의 Health Sensor Service(기기에 따라 Health Platform)를 업데이트합니다. Android 개발자 옵션·무선 디버깅을 켜고 PC에서 ADB 연결을 승인합니다.
+- 워치 앱의 패키지명은 **`com.samsung.health.multisensortracking`**입니다. 모바일 앱과 별도로 APK를 설치해야 합니다.
+- 개발 검증에는 워치 Health Sensor Service의 SDK 개발 모드가 필요할 수 있습니다. 일반 사용자 배포에는 등록된 패키지명·서명 SHA-256과 삼성 파트너 승인이 필요합니다. SDK 정책 오류는 이 정보를 먼저 확인합니다.
+- 현재 센서 예제는 `HEART_RATE_CONTINUOUS`와 `SPO2_ON_DEMAND`를 사용합니다. 실제 기기의 지원 여부와 런타임 권한을 확인합니다. Manifest와 코드에서는 API 35 이하 `BODY_SENSORS`, API 36 이상 심박수·산소포화도 health 권한을 구분합니다.
+- 저장소의 Sensor SDK는 **1.4.0**, 현재 공식 다운로드는 **1.4.1**입니다. 이번 문서 수정은 SDK 교체나 실측 호환성 검증을 수행하지 않습니다.
+
+근거: [Sensor SDK 기기 조건](https://developer.samsung.com/health/sensor/overview.html), [센서 개발자 모드](https://developer.samsung.com/health/sensor/guide/developer-mode.html), [센서 앱 시작 안내](https://developer.samsung.com/health/sensor/guide/getting-started.html).
+
+**연동 경계를 구분합니다.** 워치의 Samsung Health 기록이 휴대전화 Samsung Health로 동기화되고 모바일 앱이 걸음·수면을 읽는 경로와, 이 저장소의 독립 워치 앱이 측정한 심박수·SpO2를 모바일 앱으로 직접 보내는 경로는 다릅니다. **후자의 전송·모바일 표시·코치 전달은 아직 구현되지 않았습니다.** 키와 기기만 준비해서 이 경로를 검증 완료할 수는 없습니다.
+
+### 5. 개발 PC, 서명과 서버 연결
+
+- Python 3.12, JDK 17, Android SDK 36 / Build Tools 36.0.0, ADB, USB 케이블, 워치 무선 디버깅이 가능한 네트워크를 준비합니다.
+- 두 앱의 실제 설치 APK에 사용한 서명 SHA-256을 확인합니다. 다른 PC나 CI에서 만든 디버그 APK는 다른 디버그 서명을 사용할 수 있습니다. 파트너 등록과 App Check에는 실제 사용하는 서명이 필요합니다.
+
+```bash
+cd android-app
+bash ./gradlew -PwellnessDemo=true :app:signingReport :wear:signingReport
+```
+
+- 휴대전화에서 접근 가능한 **유효한 HTTPS 서버 주소**를 준비합니다. 로컬 개발 서버에는 신뢰할 수 있는 HTTPS 프록시/터널을 연결할 수 있습니다. `10.0.2.2`는 에뮬레이터용 주소입니다. 위의 `adb reverse` HTTP 예시는 데모 전용이며 실제 모드는 HTTPS를 요구합니다.
+- 서버 환경 변수는 다음 이름으로 준비합니다. 실제 값은 로컬 환경에만 넣습니다.
+
+```dotenv
+GOOGLE_API_KEY=YOUR_GEMINI_API_KEY
+GEMINI_MODEL=MODEL_ID_AVAILABLE_TO_YOUR_ACCOUNT
+GOOGLE_APPLICATION_CREDENTIALS=/absolute/private/path/firebase-service-account.json
+```
+
+`backend-python/`에서 `WELLNESS_MODE=live uvicorn server:app --host 127.0.0.1 --port 8000`으로 실행하고, 해당 포트를 HTTPS 주소에 연결합니다. `WELLNESS_MODE`는 이 실행 명령에서 지정합니다.
+
+```bash
+cd android-app
+bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://YOUR_SERVER/ :app:assembleDebug :wear:assembleDebug
+# 연결한 휴대전화와 워치의 식별자는 adb devices로 확인합니다.
+adb -s PHONE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s WATCH_SERIAL install -r wear/build/outputs/apk/debug/wear-debug.apk
+```
+
+### 6. 검증 순서와 성공 기준
+
+1. **서버 준비:** `/health`가 200과 `mode: live`를 반환하는지 확인합니다. 이는 초기화 확인이며 Gemini 응답이나 Firestore 권한 검증을 대신하지 않습니다.
+2. **Firebase 인증·저장:** 휴대전화의 설정에서 기록 전송에 동의하고 일반 메시지를 보냅니다. 익명 UID가 생성되고, 실제 코치 응답과 `users/{uid}/sessions/{sessionId}/conversation_history` 저장을 함께 확인합니다. 인증 누락은 401, 다른 UID 요청은 403인지 확인합니다.
+3. **Samsung Health 읽기:** 날짜를 바꿔 걸음·수면을 Samsung Health 원본과 비교합니다. 실제 0걸음과 기록 누락을 구분하고, 수면 구간은 선택일 전날 정오~당일 정오라는 앱 기준을 적용합니다.
+4. **건강 기록 기반 코칭:** 선택 날짜의 기록으로 분석을 요청하고 응답에 다른 날짜나 샘플 데이터가 섞이지 않는지 확인합니다. 실제 건강 수치는 명시적으로 동의한 테스트 계정에서만 전송합니다.
+5. **워치 독립 센서:** 워치 앱에서 심박수·SpO2 capability, 권한, 측정값/측정 실패와 종료 시 정리를 확인합니다. 이 값이 모바일 대시보드에 나타나는 것은 현재 성공 기준에 포함하지 않습니다.
+6. **복구와 계정 분리:** 서버 연결 끊김/재시도, 권한 철회, 앱 재시작, 별도 테스트 계정·기기의 UID 분리를 확인합니다. 익명 계정은 앱 데이터 삭제 후 복구를 보장하지 않습니다.
+
+준비 완료 여부를 공유할 때는 **Firebase 프로젝트 ID, 선택 모델 ID, HTTPS 주소, 휴대전화 Android/Samsung Health 버전, 워치 모델·Wear OS·Health Sensor Service 버전, 파트너 승인/개발 모드 상태**만으로 시작할 수 있습니다. API 키·서비스 계정 개인 키·인증 토큰·실제 건강 기록을 채팅에 붙일 필요는 없습니다.
 
 ## 선택적 외부 도구
 
