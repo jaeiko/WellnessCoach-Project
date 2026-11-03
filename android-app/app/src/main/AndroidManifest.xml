@@ -3,18 +3,25 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:name="com.samsung.health.mysteps.TheApp"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PHDApp">
+        android:theme="@style/Theme.PHDApp"
+        android:usesCleartextTraffic="${wellnessCleartext}">
+        <!-- Initialization is explicit in TheApp; demo builds never initialize Firebase. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
         <activity
             android:name="com.samsung.health.mysteps.presentation.MainActivity"
             android:configChanges="orientation"
             android:exported="true"
-            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.PHDApp"
             tools:ignore="DiscouragedApi,LockedOrientationActivity">
             <intent-filter>

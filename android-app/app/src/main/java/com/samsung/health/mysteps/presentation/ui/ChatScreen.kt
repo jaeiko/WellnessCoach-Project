@@ -1,148 +1,80 @@
 package com.samsung.health.mysteps.presentation.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.samsung.health.mysteps.BuildConfig
 import com.samsung.health.mysteps.data.model.ChatMessage
 import com.samsung.health.mysteps.data.model.Sender
 import com.samsung.health.mysteps.presentation.MainViewModel
-import androidx.compose.ui.unit.sp // sp 유닛 import 확인
-import java.text.SimpleDateFormat // 시간 포맷팅을 위한 import
-import java.util.Date // Date 객체 사용을 위한 import
-import java.util.Locale // Locale 설정을 위한 import
 
 @Composable
-fun ChatScreen(viewModel: MainViewModel = viewModel()) {
-    val chatMessages by viewModel.chatMessages.collectAsState()
-    var userInput by remember { mutableStateOf("") }
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-    ) {
-        // 메시지 목록
-        LazyColumn(
-            modifier = Modifier.weight(1f).padding(16.dp),
-            reverseLayout = true // 최신 메시지가 하단에 오도록
-        ) {
-            items(chatMessages.reversed()) { message ->
-                MessageBubble(message = message)
+fun ChatScreen(viewModel: MainViewModel) {
+    val messages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val sending by viewModel.isSending.collectAsStateWithLifecycle()
+    val failed by viewModel.failedMessage.collectAsStateWithLifecycle()
+    val sharing by viewModel.sharingAllowed.collectAsStateWithLifecycle()
+    var input by rememberSaveable { mutableStateOf("") }
+    val canSend = !sending && (BuildConfig.WELLNESS_DEMO || sharing)
+    fun send() { if (input.isNotBlank() && canSend) { viewModel.sendMessage(input); input = "" } }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+            Text("웰니스 코치", style = MaterialTheme.typography.headlineMedium)
+            Text(if (BuildConfig.WELLNESS_DEMO) "데모 응답 · 실제 AI 분석 아님" else "나의 기록에서 시작하는 작은 변화", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!sharing && !BuildConfig.WELLNESS_DEMO) {
+            Card(Modifier.padding(horizontal = 20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("메시지와 선택 날짜의 건강 기록이 코치 서버·Gemini·Firebase로 전송돼요. 동의한 뒤 대화를 시작할 수 있어요.")
+                    Button(onClick = { viewModel.setSharingAllowed(true) }) { Text("전송에 동의하고 시작") }
+                }
             }
         }
-
-        // 메시지 입력 필드
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = userInput,
-                onValueChange = { userInput = it },
-                placeholder = { Text("메시지를 입력하세요...") },
-                modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions {
-                    if (userInput.isNotBlank()) {
-                        viewModel.sendMessage(userInput)
-                        userInput = ""
-                        keyboardController?.hide()
+        LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (sending) item { Text("코치가 답변을 준비하고 있어요…", style = MaterialTheme.typography.bodyMedium) }
+            items(messages.reversed()) { MessageBubble(it) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("이렇게 시작해보세요", style = MaterialTheme.typography.labelLarge)
+                    listOf("오늘 내 기록 분석해줘", "이번 주 작은 습관을 정하고 싶어").forEach { prompt ->
+                        OutlinedButton(onClick = { viewModel.sendMessage(prompt) }, enabled = canSend) { Text(prompt) }
                     }
                 }
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(onClick = {
-                if (userInput.isNotBlank()) {
-                    viewModel.sendMessage(userInput)
-                    userInput = ""
-                    keyboardController?.hide()
-                }
-            }) {
-                Text("전송")
             }
+        }
+        if (failed != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("연결하지 못했어요. 입력한 메시지를 다시 보낼 수 있어요.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = viewModel::retryMessage, enabled = !sending) { Text("재시도") }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = input, onValueChange = { if (it.length <= 4000) input = it }, modifier = Modifier.weight(1f), label = { Text("코치에게 메시지") }, shape = RoundedCornerShape(24.dp), maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }))
+            FilledIconButton(onClick = { send() }, enabled = canSend && input.isNotBlank(), modifier = Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Outlined.Send, "메시지 전송") }
         }
     }
 }
 
 @Composable
 fun MessageBubble(message: ChatMessage) {
-    // 1. Long 타입의 timestamp를 "오후 2:57" 과 같은 형식의 문자열로 변환합니다.
-    val timeFormatter = SimpleDateFormat("a h:mm", Locale.KOREAN)
-    val displayTime = timeFormatter.format(Date(message.timestamp))
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = if (message.sender == Sender.USER) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom // 말풍선과 시간을 하단에 정렬합니다.
-    ) {
-        // 메시지 주체에 따라 말풍선과 시간의 순서를 결정합니다.
-        if (message.sender == Sender.USER) {
-            // 사용자: 시간 -> 말풍선 순서
-            Text(
-                text = displayTime,
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 12.sp, // 글자 크기를 약간 작게 설정
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-
-        // 말풍선 모양 결정 (기존 코드와 동일)
-        val bubbleShape = if (message.sender == Sender.USER) {
-            RoundedCornerShape(
-                topStart = 16.dp,
-                topEnd = 16.dp,
-                bottomStart = 16.dp,
-                bottomEnd = 4.dp
-            )
-        } else {
-            RoundedCornerShape(
-                topStart = 16.dp,
-                topEnd = 16.dp,
-                bottomStart = 4.dp,
-                bottomEnd = 16.dp
-            )
-        }
-
-        // 말풍선 카드 (기존 코드와 동일)
-        Card(
-            shape = bubbleShape,
-            colors = CardDefaults.cardColors(
-                containerColor = if (message.sender == Sender.USER) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-            ),
-            modifier = Modifier.widthIn(max = 300.dp)
-        ) {
-            Text(
-                text = message.text,
-                modifier = Modifier.padding(12.dp),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-
-        // 메시지 주체에 따라 말풍선과 시간의 순서를 결정합니다.
-        if (message.sender == Sender.MODEL) {
-            // AI: 말풍선 -> 시간 순서
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = displayTime,
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    val user = message.sender == Sender.USER
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
+        Text(if (user) "나" else "웰니스 코치", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        Surface(shape = RoundedCornerShape(20.dp), color = if (user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
+            Text(message.text, Modifier.widthIn(max = 500.dp).padding(16.dp), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

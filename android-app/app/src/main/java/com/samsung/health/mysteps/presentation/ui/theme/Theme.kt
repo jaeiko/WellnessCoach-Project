@@ -1,73 +1,30 @@
-/*
- * Copyright 2025 Samsung Electronics Co., Ltd. All Rights Reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package com.samsung.health.mysteps.presentation.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 
-private val LightColorScheme = lightColorScheme(
-    primary = VibrantCoral,
-    primaryContainer = VibrantCoral.copy(alpha = 0.2f), // 메인 색의 투명한 버전
-    onPrimary = Color.White,
-
-    background = PureWhite,
-    onBackground = DeepBlue,
-
-    surface = PureWhite,
-    surfaceVariant = LightGrey,
-    onSurface = DeepBlue,
-    onSurfaceVariant = MediumGrey
+private val Light = lightColorScheme(
+    primary = Color(0xFF245B50), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDDEDE5), onPrimaryContainer = Color(0xFF163D34),
+    secondary = Color(0xFF625B7B), secondaryContainer = Color(0xFFECE8F4), onSecondaryContainer = Color(0xFF39334C),
+    background = Color(0xFFF7F8F4), onBackground = Color(0xFF202C27),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF202C27),
+    surfaceVariant = Color(0xFFEDF1EB), onSurfaceVariant = Color(0xFF536159),
+    outline = Color(0xFF737E77), outlineVariant = Color(0xFFD7DED6),
 )
-private val DarkColorScheme = darkColorScheme(
-
-    primary = AppleGreen,
-    onPrimary = AlmostWhite,
-    primaryContainer = DarkGrey21,
-
-    onSecondary = Grey97,
-    secondaryContainer = DarkGrey2d,
-
-    tertiaryContainer = MiddleGrey3a,
-
-    onBackground = Color.Black,
-    background = Color.Black,
-
-    surface = Color.Black,
-    surfaceVariant = DarkGrey17
+private val Dark = darkColorScheme(
+    primary = Color(0xFFA6D4BF), onPrimary = Color(0xFF12392D),
+    primaryContainer = Color(0xFF244D3E), onPrimaryContainer = Color(0xFFD0EDDD),
+    secondary = Color(0xFFCCC2E2), secondaryContainer = Color(0xFF413A53), onSecondaryContainer = Color(0xFFE8DFF8),
+    background = Color(0xFF141C18), onBackground = Color(0xFFE2EAE3),
+    surface = Color(0xFF1D2821), onSurface = Color(0xFFE2EAE3),
+    surfaceVariant = Color(0xFF2D3A31), onSurfaceVariant = Color(0xFFBFCCC1),
+    outline = Color(0xFF89988D), outlineVariant = Color(0xFF3D4C41),
 )
 
 @Composable
-fun PhoneAppTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+fun PhoneAppTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = false, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (darkTheme) Dark else Light, typography = Typography, content = content)
 }
-
