@@ -16,7 +16,7 @@ fun DailyCheckIn(date: LocalDate) {
     val preferences = remember { context.getSharedPreferences("local_checkins", Context.MODE_PRIVATE) }
     var energy by remember(date) { mutableStateOf(preferences.getString(date.toString(), null)) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("오늘의 컨디션은?", style = MaterialTheme.typography.titleMedium)
+        Text(if (date == LocalDate.now()) "오늘의 컨디션은?" else "그날의 컨디션은?", style = MaterialTheme.typography.titleMedium)
         Text("직접 남기는 기록 · 이 기기에만 저장해요", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("피곤해요", "보통이에요", "가뿐해요").forEach { label ->

@@ -10,7 +10,7 @@ fun sleepWindow(date: LocalDate) = date.minusDays(1).atTime(12, 0) to date.atTim
 
 fun healthPayload(date: LocalDate, steps: StepData, sleep: SleepData?): Map<String, Any> {
     val result = mutableMapOf<String, Any>(
-        "date" to date.toString(), "source" to "samsung_health",
+        "date" to date.toString(), "timezone" to java.time.ZoneId.systemDefault().id, "source" to "samsung_health",
         "exercise_data" to listOf(mapOf("exercise_type" to "STEPS_DAILY", "stats" to mapOf(
             "total_steps" to steps.count, "goal" to steps.goal,
             "hourly_steps" to steps.hourly.associate { it.startTime.hour.toString() to it.count }))))

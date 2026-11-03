@@ -39,7 +39,7 @@ android {
     useLibrary("wear-sdk")
     buildFeatures {
         compose = true
-        dataBinding = true
+        viewBinding = true
     }
 }
 

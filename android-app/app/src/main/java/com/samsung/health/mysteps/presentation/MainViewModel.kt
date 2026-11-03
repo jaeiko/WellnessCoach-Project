@@ -112,14 +112,16 @@ class MainViewModel @Inject constructor(
         _sharingAllowed.value = allowed
     }
 
-    fun sendMessage(message: String) {
+    fun sendMessage(message: String) = send(message, appendUser = true)
+
+    private fun send(message: String, appendUser: Boolean) {
         if (message.isBlank() || _isSending.value || (!BuildConfig.WELLNESS_DEMO && !_sharingAllowed.value)) return
         val selectedAtSend = _selectedDate.value
         val date = if (message.contains("오늘")) LocalDate.now() else selectedAtSend
         val snapshot = _state.value
         _isSending.value = true
         _failedMessage.value = null
-        _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
+        if (appendUser) _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
         viewModelScope.launch {
             try {
                 val payload = if (message.contains("분석") && snapshot.permissionsGranted && snapshot.hasRecords && !snapshot.isLoading) {
@@ -138,7 +140,7 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun retryMessage() { _failedMessage.value?.let { sendMessage(it) } }
+    fun retryMessage() { _failedMessage.value?.let { send(it, appendUser = false) } }
     fun showChat() { _isChatVisible.value = true }
     fun hideChat() { _isChatVisible.value = false }
     fun userAcceptedPermissions(agreed: Boolean) {

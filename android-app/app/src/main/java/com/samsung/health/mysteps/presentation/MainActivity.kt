@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -51,7 +52,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 ) { padding ->
-                    Box(Modifier.fillMaxSize().padding(padding).widthIn(max = 840.dp)) {
+                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                      Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                         when (activeTab) {
                             1 -> ChatScreen(viewModel)
                             2 -> ConnectionsScreen(viewModel, onConnect = { requestHealthPermissions() })
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
                                 onCoach = viewModel::showChat, onPersona = viewModel::setDemoPersona,
                             )
                         }
+                      }
                     }
                 }
             }

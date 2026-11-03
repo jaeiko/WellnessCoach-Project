@@ -62,6 +62,7 @@ class PersonaViewModelTest {
         assertFalse(vm.isSending.value)
         coEvery { api.sendMessage(any(), any()) } returns ChatResponse("다시 연결됐어요")
         vm.retryMessage(); advanceUntilIdle()
+        assertEquals(1, vm.chatMessages.value.count { it.sender == com.samsung.health.mysteps.data.model.Sender.USER })
         assertNull(vm.failedMessage.value)
         assertEquals("다시 연결됐어요", vm.chatMessages.value.last().text)
     }
