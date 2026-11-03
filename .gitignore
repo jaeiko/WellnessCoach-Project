@@ -67,3 +67,4 @@ token.json
 /android-app/wear/build/
 /test-results/
 .pytest_cache/
+/android-app/.kotlin/

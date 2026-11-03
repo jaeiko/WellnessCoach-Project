@@ -12,6 +12,13 @@ Android에서 하루 걸음·수면 기록을 돌아보고, 대화를 통해 작
 
 심박수 수집, Wear OS→모바일 데이터 동기화, 위험 자동 감지, 알림, 캘린더 등록은 현재 완성된 앱 기능이 아닙니다. Wear 모듈은 독립 센서 예제입니다. 기존 공용 `user_1` 자동 업로드와 공용 Calendar OAuth 도구 연결은 제거했습니다.
 
+## 실제 에뮬레이터 화면
+
+아래 수치는 모두 합성 데모 기록입니다. [검증 기록](docs/VALIDATION.md)에서 다크 모드와 작은 화면도 확인할 수 있습니다.
+
+<img src="docs/screenshots/dashboard-demo.png" width="280" alt="하루 기록 데모 화면" />
+<img src="docs/screenshots/coach-demo.png" width="280" alt="코치 대화 데모 화면" />
+
 ## 빠른 실행: 데모
 
 Python 3.12, JDK 17, Android SDK 36 / Build Tools 36.0.0이 필요합니다. Android 에뮬레이터는 API 30 이상을 사용합니다.

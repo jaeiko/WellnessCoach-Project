@@ -28,10 +28,10 @@ class PersonaUiTest {
         compose.onNodeWithText("0시간 0분").assertDoesNotExist()
     }
     @Test fun coachHasLabeledInputAndPrivacyTab() {
-        compose.onNodeWithText("웰니스 코치").performClick()
+        compose.onNodeWithText("코치").performClick()
         compose.onNodeWithText("코치에게 메시지").performTextInput("안녕하세요")
         compose.onNodeWithContentDescription("메시지 전송").assertIsEnabled()
-        compose.onNodeWithText("연결과 개인정보").performClick()
+        compose.onNodeWithText("설정").performClick()
         compose.onNodeWithText("코치에게 기록 보내기").assertIsDisplayed()
     }
 }

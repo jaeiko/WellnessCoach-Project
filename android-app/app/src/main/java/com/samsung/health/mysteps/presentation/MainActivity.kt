@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     bottomBar = {
                         NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf("하루 기록", "웰니스 코치", "연결과 개인정보").forEachIndexed { index, title ->
+                            listOf("기록", "코치", "설정").forEachIndexed { index, title ->
                                 NavigationBarItem(selected = activeTab == index,
                                     onClick = { tab = index; if (index == 1) viewModel.showChat() else viewModel.hideChat() },
                                     icon = { Icon(listOf(Icons.Outlined.Dashboard, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Shield)[index], contentDescription = null) },
