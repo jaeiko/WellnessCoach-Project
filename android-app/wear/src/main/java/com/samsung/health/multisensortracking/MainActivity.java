@@ -226,6 +226,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        countDownTimer.cancel();
+        isMeasurementRunning.set(false);
         if (heartRateListener != null)
             heartRateListener.stopTracker();
         if (spO2Listener != null)

@@ -49,7 +49,7 @@ public class DetailsActivity extends FragmentActivity {
         @Override
         public void onError(int errorResourceId) {
             runOnUiThread(() ->
-                    Toast.makeText(getApplicationContext(), getString(errorResourceId), Toast.LENGTH_LONG));
+                    Toast.makeText(getApplicationContext(), getString(errorResourceId), Toast.LENGTH_LONG).show());
         }
     };
 

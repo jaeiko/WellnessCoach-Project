@@ -44,6 +44,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.wear:wear:1.3.0")
     implementation(files("libs/samsung-health-sensor-api-1.4.0.aar"))
     implementation(libs.core.ktx)
     implementation(libs.play.services.wearable)

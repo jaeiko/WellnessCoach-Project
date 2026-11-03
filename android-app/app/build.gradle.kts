@@ -71,6 +71,7 @@ dependencies {
     //compose
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
+    androidTestImplementation(composeBom)
     debugImplementation(libs.ui.test.manifest)
     implementation(libs.ui)
     implementation(libs.ui.graphics)

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">My Steps</string>
+    <string name="app_name">WellnessCoach</string>
     <string name="steps_by_hour">Steps by hour</string>
     <string name="summary_text_steps">steps</string>
     <string name="text_Target">Target</string>

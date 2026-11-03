@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val days by viewModel.weekDays.collectAsStateWithLifecycle()
@@ -42,7 +44,7 @@ class MainActivity : ComponentActivity() {
             PhoneAppTheme {
                 Scaffold(
                     bottomBar = {
-                        NavigationBar(tonalElevation = 0.dp) {
+                        NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
                             listOf("하루 기록", "웰니스 코치", "연결과 개인정보").forEachIndexed { index, title ->
                                 NavigationBarItem(selected = activeTab == index,
                                     onClick = { tab = index; if (index == 1) viewModel.showChat() else viewModel.hideChat() },
