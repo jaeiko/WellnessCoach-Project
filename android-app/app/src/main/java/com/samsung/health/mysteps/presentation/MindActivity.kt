@@ -24,6 +24,8 @@ import com.samsung.health.mysteps.data.UserIdentity
 import com.samsung.health.mysteps.domain.*
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -53,6 +55,7 @@ class MindActivity : ComponentActivity() {
     private var recording: CompletableDeferred<String>? = null
     private var speech: TextToSpeech? = null
     private var speechReady = false
+    private val storageLock = Mutex()
     private var erasing = false
     private val origin = "https://appassets.androidplatform.net/"
     private val documents = mapOf("index.html" to "text/html", "wellness.css" to "text/css", "wellness.js" to "application/javascript")
@@ -109,13 +112,18 @@ class MindActivity : ComponentActivity() {
                         val response = post("account/delete", JSONObject().put("userId", user), token)
                         check(response.optBoolean("deleted"))
                     }
-                    withContext(Dispatchers.IO) {
-                        check(journal.edit().clear().commit())
-                        check(checkins.edit().clear().commit())
+                    storageLock.withLock {
+                        withContext(Dispatchers.IO) {
+                            check(journal.edit().clear().commit())
+                            check(checkins.edit().clear().commit())
+                        }
                     }
                     startActivity(Intent(this, MainActivity::class.java).addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                } finally { erasing = false }
+                } catch (e: Exception) {
+                    erasing = false
+                    throw e
+                }
             }
             "bootstrap" -> {
                 val entries = JSONObject()
@@ -127,7 +135,7 @@ class MindActivity : ComponentActivity() {
                 }
                 return JSONObject().put("entries", entries).put("habits", JSONArray(journal.getString("habits", "[]")))
                     .put("date", intent.getStringExtra("date") ?: LocalDate.now().toString())
-                    .put("privacy", intent.getBooleanExtra("privacy", false)).put("consent", identity.sharingAllowed).put("demo", BuildConfig.WELLNESS_DEMO)
+                     .put("reviewSharing", intent.getBooleanExtra("reviewSharing", false)).put("privacy", intent.getBooleanExtra("privacy", false)).put("consent", identity.sharingAllowed).put("demo", BuildConfig.WELLNESS_DEMO)
             }
             "week" -> return week(LocalDate.parse(data.getString("end")))
             "health" -> if (!BuildConfig.WELLNESS_DEMO) healthStore.requestPermissions(Permissions.PERMISSIONS, this)
@@ -138,10 +146,23 @@ class MindActivity : ComponentActivity() {
                 if (entry == null) editor.remove("day:$day") else editor.putString("day:$day", entry.toString())
                 val energy = entry?.optString("energy").orEmpty()
                 if (energy.isEmpty()) editor.remove(day) else editor.putString(day, energy)
-                if (!withContext(Dispatchers.IO) { editor.commit() }) throw MindError("일기를 저장하지 못했어요. 다시 시도해주세요.")
+                storageLock.withLock {
+                    if (erasing) throw MindError("계정 삭제를 처리하고 있어요.")
+                    if (!withContext(Dispatchers.IO) { editor.commit() }) throw MindError("일기를 저장하지 못했어요. 다시 시도해주세요.")
+                }
             }
             "habits" -> journal.edit().putString("habits", data.getJSONArray("items").toString()).apply()
-            "consent" -> identity.sharingAllowed = data.getBoolean("allow")
+            "disclosure" -> return withContext(Dispatchers.IO) {
+                val request = Request.Builder().url(BuildConfig.WELLNESS_API_URL + "privacy").get().build()
+                client.newCall(request).execute().use {
+                    if (!it.isSuccessful) throw MindError("데이터 처리 안내를 열지 못했어요.")
+                    JSONObject(it.body?.string() ?: "{}")
+                }
+            }
+            "consent" -> {
+                if (data.getBoolean("allow") && !BuildConfig.WELLNESS_DEMO) identity.acceptDisclosure(data.getString("version"))
+                else identity.sharingAllowed = data.getBoolean("allow")
+            }
             "api" -> return api(data)
             "record" -> return JSONObject().put("text", dictate())
             "stopRecord" -> if (data.optBoolean("cancel")) recording?.complete("") else recognition?.stopListening()
@@ -199,9 +220,11 @@ class MindActivity : ComponentActivity() {
         val request = Request.Builder().url(BuildConfig.WELLNESS_API_URL + route)
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
         if (token != null) request.header("Authorization", token)
+        if (route != "account/delete") identity.consentVersion?.let { request.header("X-Wellness-Consent", it) }
         return withContext(Dispatchers.IO) {
             client.newCall(request.build()).execute().use {
                 val result = JSONObject(it.body?.string() ?: "{}")
+                if (it.code == 428) identity.sharingAllowed = false
                 if (!it.isSuccessful) throw MindError(result.optString("detail", "요청을 완료하지 못했어요."))
                 result
             }

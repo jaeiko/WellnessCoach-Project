@@ -20,6 +20,10 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
     private let demo = (Bundle.main.object(forInfoDictionaryKey: "WellnessDemo") as? String) == "YES"
     private var store: [String: Any] = [:]
     private var storeURL: URL!
+    private var sharingAllowed: Bool {
+        store["consent"] as? Bool == true && (demo || store["consentVersion"] as? String != nil)
+    }
+    private var pageGeneration = 0
     private var erasing = false
     private var storageReady = false
     private var startPage: URL!
@@ -71,9 +75,16 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.standardizedFileURL == startPage.standardizedFileURL,
               let msg = message.body as? [String:Any], let id = msg["id"] as? Int,
               let action = msg["action"] as? String, let args = msg["data"] as? [String:Any] else { return }
+        let generation = pageGeneration
         Task {
-            do { let result = try await handle(action,args); reply(id,result,NSNull()) }
-            catch { reply(id,NSNull(),(error as? MindError)?.message ?? "요청을 완료하지 못했어요. 연결과 권한을 확인해주세요.") }
+            do {
+                let result = try await handle(action, args)
+                if generation == pageGeneration { reply(id, result, NSNull()) }
+            } catch {
+                if generation == pageGeneration {
+                    reply(id, NSNull(), (error as? MindError)?.message ?? "요청을 완료하지 못했어요. 연결과 권한을 확인해주세요.")
+                }
+            }
         }
     }
     private func reply(_ id:Int,_ value:Any,_ error:Any) {
@@ -85,7 +96,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         switch action {
         case "bootstrap":
             guard storageReady else { throw MindError("저장된 일기를 열 수 없어요. 기기를 잠금 해제한 뒤 다시 실행해주세요.") }
-            return ["date":fmt.string(from:Date()),"consent":store["consent"] as? Bool ?? false,"demo":demo,
+            return ["date":fmt.string(from:Date()),"consent":sharingAllowed,"demo":demo,
                     "entries":entries,"habits":store["habits"] ?? []] as [String:Any]
         case "eraseAccount":
             guard storageReady else { throw MindError("기기를 잠금 해제한 뒤 다시 시도해주세요.") }
@@ -96,8 +107,17 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             try await api.eraseAccount(demo: demo, demoUID: store["demoUID"] as? String)
             try JSONSerialization.data(withJSONObject: [String: Any]()).write(to: storeURL, options: [.atomic, .completeFileProtection])
             store = [:]
+            pageGeneration += 1
             web.loadFileURL(startPage, allowingReadAccessTo: startPage.deletingLastPathComponent())
-        case "consent": try write("consent",args["allow"] as? Bool ?? false)
+        case "disclosure":
+            return try await api.disclosure(demo: demo)
+        case "consent":
+            let allow = args["allow"] as? Bool ?? false
+            if allow && !demo {
+                guard let version = args["version"] as? String, !version.isEmpty else { throw MindError("데이터 처리 안내를 확인해주세요.") }
+                try write("consentVersion", version)
+            }
+            try write("consent", allow)
         case "saveDay":
             guard let day = args["date"] as? String, fmt.date(from:day) != nil else { throw MindError("날짜를 확인해주세요.") }
             var updated = entries;updated[day] = args["entry"] as? [String:Any];try write("entries",updated)
@@ -118,9 +138,15 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             }
             return rows
         case "api":
-            guard store["consent"] as? Bool == true, let route = args["route"] as? String, let payload = args["payload"] as? [String:Any] else { throw MindError("서버 전송 동의가 필요해요.") }
+            guard sharingAllowed, let route = args["route"] as? String, let payload = args["payload"] as? [String:Any] else { throw MindError("서버 전송 동의가 필요해요.") }
             if demo && store["demoUID"] == nil { try write("demoUID", "demo_" + UUID().uuidString) }
-            return try await api.post(route,body:payload,demo:demo,demoUID:store["demoUID"] as? String ?? "")
+            do {
+                return try await api.post(route, body: payload, demo: demo, demoUID: store["demoUID"] as? String ?? "",
+                                          consent: store["consentVersion"] as? String)
+            } catch WellnessPolicyError.changed {
+                try write("consent", false)
+                throw MindError("AI 제공자 안내가 바뀌었어요. 서버 전송에 다시 동의해주세요.")
+            }
         case "record": return ["text":try await speech.listen()]
         case "stopRecord": speech.stop(cancel:args["cancel"] as? Bool ?? false)
         case "speak": speech.speak(args["text"] as? String ?? "")

@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                         when (activeTab) {
                             1 -> ChatScreen(viewModel)
                             2 -> ConnectionsScreen(viewModel, onConnect = { requestHealthPermissions() },
-                                onPrivacy = { startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra("privacy", true)) })
+                                onPrivacy = { erase -> startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra(if (erase) "privacy" else "reviewSharing", true)) })
                             else -> DashboardScreen(
                                 steps = state.steps, sleepData = state.sleepData, heartRateData = state.heartRateData,
                                 weekDays = days, onDateSelected = viewModel::onDateSelected,

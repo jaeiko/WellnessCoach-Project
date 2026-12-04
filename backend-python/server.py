@@ -6,11 +6,12 @@ import logging
 import os
 from typing import Any, Literal
 from appointments import Appointments
+from disclosure import disclosure
 from reflections import Reflection, respond
 from survey import sounds_like_reply, survey_day
 from datetime import date
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from util import get_health_questionnaire, is_data_sufficient
 
@@ -111,6 +112,15 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             raise HTTPException(503, "코치 서버 설정을 확인해주세요.")
         return {"status": "ready", "mode": selected_mode}
 
+    @application.get("/privacy")
+    async def privacy():
+        return disclosure(selected_mode == "demo")
+
+    def check_disclosure(x_wellness_consent: str | None = Header(default=None)):
+        # Earlier clients have an in-app consent switch. New clients also bind it to the processor.
+        if x_wellness_consent is not None and x_wellness_consent != disclosure(selected_mode == "demo")["version"]:
+            raise HTTPException(428, "AI 제공자 안내가 바뀌었어요. 서버 전송에 다시 동의해주세요.")
+
     async def authenticate(user_id, authorization, *, deletion=False):
         if selected_mode == "live":
             if not authorization or not authorization.startswith("Bearer "):
@@ -146,7 +156,7 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
                 raise HTTPException(503, "계정 삭제를 완료하지 못했어요. 다시 시도해주세요.") from None
         return {"deleted": True}
 
-    @application.post("/reflection")
+    @application.post("/reflection", dependencies=[Depends(check_disclosure)])
     async def reflection(request: Reflection, authorization: str | None = Header(default=None)):
         await authenticate(request.userId, authorization)
         try:
@@ -156,7 +166,7 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
         except Exception:
             raise HTTPException(502, "AI에 연결하지 못했어요. 입력한 내용은 직접 편집할 수 있어요.") from None
 
-    @application.post("/appointments")
+    @application.post("/appointments", dependencies=[Depends(check_disclosure)])
     async def appointments(request: Booking, authorization: str | None = Header(default=None)):
         await authenticate(request.userId, authorization)
         return await asyncio.to_thread(application.state.appointments.execute, request.userId,
@@ -167,7 +177,7 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
         return await asyncio.to_thread(application.state.appointments.agenda, partner,
                                        authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else "")
 
-    @application.post("/chat", response_model=ChatResponse)
+    @application.post("/chat", response_model=ChatResponse, dependencies=[Depends(check_disclosure)])
     async def chat(request: ChatRequest, authorization: str | None = Header(default=None)):
         manager = application.state.manager
         if manager is None:

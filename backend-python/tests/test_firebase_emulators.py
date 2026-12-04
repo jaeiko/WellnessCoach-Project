@@ -91,6 +91,41 @@ class FirebaseFlows(unittest.TestCase):
             self.assertEqual(r.status_code, status, r.text)
         self.assertTrue(Appointments().execute(owner[0], "list")["slots"][0]["mine"])
 
+    def test_existing_sqlite_reservations_migrate_once_without_overwriting(self):
+        from booking_store import SQLiteBookings
+        from migrate_bookings import migrate
+        from contextlib import closing
+        uid, _ = self.account()
+        with TemporaryDirectory() as directory:
+            source = str(Path(directory) / "previous.db")
+            old = SQLiteBookings(source)
+            old.change(self.slot_id, uid, "book", "fixture", datetime.now(timezone.utc) + timedelta(minutes=3))
+            self.assertEqual(migrate(source), {"new": 1, "existing": 0})
+            self.assertEqual(self.bookings.rows([self.slot_id]), {})
+            self.assertEqual(migrate(source, apply=True)["new"], 1)
+            self.assertEqual(migrate(source, apply=True)["existing"], 1)
+            with closing(old.connect()) as sql, sql:
+                sql.execute("UPDATE bookings SET note=?", ("changed",))
+            with self.assertRaises(ValueError):
+                migrate(source, apply=True)
+            self.assertEqual(self.bookings.rows([self.slot_id])[self.slot_id]["note"], "fixture")
+
+    def test_interrupted_deletion_can_be_resumed_without_recreating_data(self):
+        from finish_deletions import main as finish_pending
+        uid, headers = self.account()
+        marker = self.db.collection("accountDeletions").document(uid)
+        with patch("firebase_utils.auth.delete_user", side_effect=RuntimeError("simulated outage")):
+            response = self.client.post("/account/delete", json={"userId": uid}, headers=headers)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(marker.get().get("state"), "pending")
+        self.assertEqual(self.client.post("/chat", json={"userId": uid, "sessionId": "a", "message": "안녕"},
+                                          headers=headers).status_code, 410)
+        finish_pending()
+        self.assertEqual(marker.get().get("state"), "complete")
+        self.assertGreater(marker.get().get("expiresAt"), datetime.now(timezone.utc))
+        with self.assertRaises(auth.UserNotFoundError):
+            auth.get_user(uid)
+
     def test_erasure_removes_identity_orphan_messages_survey_and_booking(self):
         (uid, headers), (other, other_headers) = self.account(), self.account()
         doc = self.db.collection("users").document(uid)
@@ -104,6 +139,7 @@ class FirebaseFlows(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
         history = doc.collection("sessions").document("one").collection("conversation_history")
         self.assertEqual(len(list(history.stream())), 1)
+        self.assertGreater(next(history.stream()).get("expiresAt"), datetime.now(timezone.utc) + timedelta(days=29))
         managed.update_status(other, "ROUTINE_IN_PROGRESS")
         self.bookings.change(self.slot_id, uid, "book", "private", datetime.now(timezone.utc) + timedelta(minutes=5))
         url = f"http://{STORE}/v1/projects/{PROJECT}/databases/(default)/documents"

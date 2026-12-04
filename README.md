@@ -15,7 +15,7 @@ Android는 Samsung Health, iPhone은 HealthKit에서 걸음과 수면을 읽습�
 
 일기와 습관은 기기에 저장됩니다. AI 기능을 선택하고 동의하면 해당 글을 코치 서버와 설정한 모델에 보냅니다. 일기 초안·음성 대화 경로는 서버에 대화 이력을 저장하지 않으며 외부 모델의 보관 정책은 해당 공급자를 따릅니다. 일반 건강 코치의 대화와 설문은 Firebase에 저장합니다. 독립 Wear OS 모듈은 심박수·산소포화도 센서 예제입니다.
 
-[Google ADK 측정과 모델 교체](docs/ADK.md) · [제품 비교와 출시 순서](docs/PRODUCT.md)
+[상용 배포와 Firebase 운영](docs/COMMERCIAL.md) · [Google ADK 측정과 모델 교체](docs/ADK.md) · [제품 비교와 출시 순서](docs/PRODUCT.md)
 
 ## Android 화면
 
@@ -42,12 +42,12 @@ Android는 Samsung Health, iPhone은 HealthKit에서 걸음과 수면을 읽습�
 
 ## 빠른 실행: 데모
 
-Python 3.12, JDK 17, Android SDK 36 / Build Tools 36.0.0이 필요합니다. Android 에뮬레이터는 API 30 이상을 사용합니다.
+Python 3.15.2, JDK 21, Android SDK 37.2 / Build Tools 37.0.0이 필요합니다. Android 에뮬레이터는 API 30 이상을 사용합니다.
 
 저장소 루트에서:
 
 ```bash
-python3.12 -m venv .venv
+python3.15 -m venv .venv
 source .venv/bin/activate
 pip install -r backend-python/requirements.txt
 cd backend-python
@@ -75,7 +75,7 @@ Actions 실행의 Artifacts에서 `WellnessCoach-iPhone-Simulator`를 받으면 
 
 ## 실제 서비스 연결
 
-1. Firebase 프로젝트에서 Anonymous Authentication과 Firestore를 활성화하고, 본인의 `android-app/app/google-services.json`을 설정합니다. 저장소의 기존 설정을 운영 계정으로 간주하지 않습니다. 익명 계정은 앱 데이터 삭제 후 복구할 수 없으므로 운영에는 계정 연결·탈퇴 절차가 추가로 필요합니다.
+1. Firebase 프로젝트에서 Anonymous Authentication과 Firestore를 활성화하고, 본인의 `android-app/app/google-services.json`을 설정합니다. 저장소의 기존 설정을 운영 계정으로 간주하지 않습니다. 앱에서 계정과 기록을 삭제할 수 있습니다. 익명 계정의 기기 간 복구에는 영구 로그인 연결이 필요합니다.
 2. 서버에 `GOOGLE_APPLICATION_CREDENTIALS`로 서비스 계정 파일의 **절대 경로**를 전달하거나 Application Default Credentials를 설정합니다. 계정 키를 저장소에 커밋하지 않습니다.
 3. 기본 Gemini 모델에는 `GOOGLE_API_KEY`와 `GEMINI_MODEL`을 설정합니다. 기본 모델은 `gemini-3.8-flash`이며 실제 계정에서의 모델 접근 가능 여부와 비용은 확인되지 않았습니다. 기존 `GOOGLE_AI_API_KEY`도 호환합니다.
 4. `WELLNESS_MODE=live uvicorn server:app --host 127.0.0.1 --port 8000`으로 실행하고 HTTPS 프록시를 연결합니다. 초기화가 실패하면 `/health`와 `/chat`은 503을 반환합니다.
@@ -88,24 +88,11 @@ bash ./gradlew -PwellnessApiUrl=https://YOUR_SERVER/ :app:assembleDebug
 
 6. Samsung Health 앱 및 SDK 개발 모드/파트너 등록 조건을 준비하고 앱에서 읽기 권한을 연결합니다. 앱의 **연결과 개인정보**에서 외부 전송에 동의한 뒤 코치를 사용합니다. 기존 사용자의 동의·권한은 자동으로 부여되지 않습니다.
 
-서버는 `Authorization: Bearer <Firebase ID token>`을 검증하고 토큰 UID와 요청 `userId`가 다르면 403을 반환합니다. 앱·서버는 같은 Firebase 프로젝트를 사용해야 합니다. Firestore 클라이언트 접근은 다음 규칙 예시를 자신의 프로젝트에서 검토·배포해야 합니다. 이 저장소 변경으로 원격 규칙이 배포되지는 않습니다.
-
-```text
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
-
-메시지와 분석 요청의 선택 날짜 걸음·수면 데이터는 코치 서버와 설정한 모델로 전달되며, 대화는 Firestore에 저장됩니다. 대화 이력은 사용자·세션별로 분리합니다. 전송 동의를 꺼도 기존 서버 기록은 삭제되지 않습니다. **운영 전 보관 기간, 삭제·탈퇴, 계정 복구, 레이트 제한과 접근 통제를 확정해야 합니다.** 자동 백그라운드 업로드는 비활성화했으며 기존 예약 작업도 취소합니다.
+서버는 Firebase ID 토큰 철회 여부와 UID를 검사합니다. 모바일 앱은 서버 API를 통해서만 Firestore 데이터에 접근합니다. 운영 프로젝트에 적용할 규칙, 보관 기간, 계정 삭제와 배포 절차는 운영 문서에 정리했습니다. [상용 배포와 Firebase 운영](docs/COMMERCIAL.md)
 
 ## 제휴 상담 일정 연결
 
-서버의 `WELLNESS_PARTNERS_FILE`에는 자격과 일정을 확인한 상담사의 비공개 JSON 파일 경로를, `WELLNESS_BOOKING_DB`에는 영구 볼륨의 SQLite 파일 경로를 설정합니다. 현재 운영 방식은 단일 호스트의 여러 워커가 같은 파일을 사용하는 구성입니다. 여러 호스트로 확장할 때는 공유 트랜잭션 데이터베이스가 필요합니다. 설정 전에는 예약 가능 일정이 비어 있습니다.
+서버에 자격과 일정을 확인한 상담사의 비공개 JSON 경로를 `WELLNESS_PARTNERS_FILE`로 지정합니다. 운영 기본 저장소는 Firestore입니다. 데모는 임시 SQLite를 사용하며 기존 `WELLNESS_BOOKING_DB` 설정은 유지됩니다. 이전 예약을 옮기는 방법은 운영 문서에 있습니다. 설정 전에는 예약 가능 일정이 비어 있습니다.
 
 ```json
 [{
@@ -119,7 +106,7 @@ service cloud.firestore {
 
 ## 실연동 검증 준비 체크리스트
 
-2026-11-03 기준 코드와 공식 문서를 대조한 준비 목록입니다. 아래 설정을 준비해도 실제 계정·기기의 호환성과 응답 성공은 실호출로 확인해야 합니다. **현재 제공한 데모 APK는 실연동용이 아니므로 `wellnessDemo=false`로 다시 빌드해야 합니다.**
+운영 계정·기기에서 실연동을 확인하는 순서입니다. 아래 설정을 준비해도 실제 계정·기기의 호환성과 응답 성공은 실호출로 확인해야 합니다. **현재 제공한 데모 APK는 실연동용이 아니므로 `wellnessDemo=false`로 다시 빌드해야 합니다.**
 
 ### 1. Google Gemini
 
@@ -135,7 +122,7 @@ service cloud.firestore {
 - Authentication의 로그인 제공업체에서 **Anonymous(익명)**를 활성화합니다. 현재 앱은 Google 로그인 버튼 대신 익명 로그인을 사용합니다.
 - Cloud Firestore의 기본 `(default)` 데이터베이스를 만들고 지역과 사용량을 설정합니다. 앱과 서버가 같은 Firebase 프로젝트를 사용하도록 맞춥니다.
 - 서버에서는 해당 프로젝트의 Firestore 읽기·쓰기 권한을 가진 전용 서비스 계정 또는 ADC를 준비합니다. 서비스 계정 JSON은 저장소 밖에 두고 `GOOGLE_APPLICATION_CREDENTIALS`로 절대 경로를 지정합니다. 이 파일은 Android용 `google-services.json`과 다릅니다.
-- 앞 절의 사용자별 Firestore 규칙을 검토·배포합니다. 서버 Admin SDK는 별도의 IAM 권한으로 접근하므로 클라이언트 규칙만으로 서버 접근이 제한되지는 않습니다.
+- 이 저장소의 서버 전용 Firestore 규칙과 TTL 정책을 검토·배포합니다. 서버 Admin SDK는 별도의 IAM 권한으로 접근하므로 클라이언트 규칙만으로 서버 접근이 제한되지는 않습니다.
 - 저장소에 이미 추적 중인 `google-services.json`을 개인 설정으로 교체하면 Git diff에 나타납니다. 설정 파일의 값은 채팅에 붙이지 않고, 커밋 대상에서도 별도로 검토합니다. 서비스 계정 개인 키는 커밋하지 않습니다.
 
 **App Check 주의점:** 현재 실제 모드 앱은 Play Integrity 제공자를 초기화하지만, 디버그 제공자 전환과 FastAPI의 App Check 토큰 검증은 구현하지 않았습니다. Firebase ID 토큰 인증과 App Check는 별개입니다. 개발용으로 직접 설치한 APK가 Play Integrity 검증을 통과한다고 가정하면 안 됩니다. 테스트 프로젝트에서 제품별 enforcement 상태를 먼저 확인하고, 개발 검증은 디버그 제공자 구현·테스트 토큰 등록 후 진행하거나 enforcement를 적용하지 않은 테스트 환경을 사용합니다. 운영 enforcement는 Play Integrity 등록, 서명 SHA-256 및 배포 방식에 맞는 verdict 설정을 확인한 다음 적용합니다.
@@ -167,7 +154,7 @@ service cloud.firestore {
 
 ### 5. 개발 PC, 서명과 서버 연결
 
-- Python 3.12, JDK 17, Android SDK 36 / Build Tools 36.0.0, ADB, USB 케이블, 워치 무선 디버깅이 가능한 네트워크를 준비합니다.
+- Python 3.15.2, JDK 21, Android SDK 37.2 / Build Tools 37.0.0, ADB, USB 케이블, 워치 무선 디버깅이 가능한 네트워크를 준비합니다.
 - 두 앱의 실제 설치 APK에 사용한 서명 SHA-256을 확인합니다. 다른 PC나 CI에서 만든 디버그 APK는 다른 디버그 서명을 사용할 수 있습니다. 파트너 등록과 App Check에는 실제 사용하는 서명이 필요합니다.
 
 ```bash

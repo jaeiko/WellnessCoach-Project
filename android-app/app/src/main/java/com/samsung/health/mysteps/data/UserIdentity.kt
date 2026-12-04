@@ -25,8 +25,16 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
+    val consentVersion: String?
+        get() = preferences.getString("consent_version", null)
+
+    fun acceptDisclosure(version: String) {
+        require(version.isNotBlank())
+        preferences.edit().putString("consent_version", version).putBoolean("sharing_allowed", true).apply()
+    }
+
     var sharingAllowed: Boolean
-        get() = preferences.getBoolean("sharing_allowed", false)
+        get() = preferences.getBoolean("sharing_allowed", false) && (BuildConfig.WELLNESS_DEMO || consentVersion != null)
         set(value) { preferences.edit().putBoolean("sharing_allowed", value).apply() }
 
     suspend fun credentials(): Pair<String, String?> = lock.withLock {

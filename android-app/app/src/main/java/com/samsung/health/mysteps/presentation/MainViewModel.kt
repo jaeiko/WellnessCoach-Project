@@ -155,7 +155,7 @@ class MainViewModel @Inject constructor(
             } catch (e: Exception) {
                 _failedMessage.value = message
                 retryAction = { submit(message, request) }
-            } finally { _isSending.value = false }
+            } finally { _isSending.value = false; refreshPrivacy() }
         }
     }
 

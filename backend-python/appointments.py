@@ -12,7 +12,7 @@ from booking_store import FirestoreBookings, SQLiteBookings
 
 
 class Appointments:
-    def __init__(self, demo=False):
+    def __init__(self, demo=False, store=None):
         self.demo = demo
         self.temp = tempfile.TemporaryDirectory() if demo else None
         self.path = (
@@ -21,7 +21,7 @@ class Appointments:
             else os.getenv("WELLNESS_BOOKING_DB")
         )
         self.config = os.getenv("WELLNESS_PARTNERS_FILE")
-        self.store = SQLiteBookings(self.path) if self.path else FirestoreBookings()
+        self.store = store or (SQLiteBookings(self.path) if self.path else FirestoreBookings())
 
     def partners(self):
         if self.demo:

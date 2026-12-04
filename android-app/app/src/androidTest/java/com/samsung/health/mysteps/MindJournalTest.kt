@@ -29,6 +29,32 @@ class MindJournalTest {
         fail("Condition never became true: $condition. Status: " + js(scenario,"document.querySelector('output')?.textContent"))
     }
 
+    @Test fun confirmedDeletionWorksAfterSharingIsOff() {
+        val registry = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue(BuildConfig.WELLNESS_DEMO &&
+            androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("wellnessDemoServer") == "true")
+        val context = registry.targetContext
+        val prefs = context.getSharedPreferences("local_checkins", 0)
+        val identity = context.getSharedPreferences("wellness_privacy", 0)
+        val scenario = ActivityScenario.launch(MindActivity::class.java)
+        try {
+            await(scenario, "!!document.querySelector('#date')?.value")
+            js(scenario, "el('diary').value='지울 기록';el('save').click()")
+            await(scenario, "el('status').textContent==='저장했어요.'")
+            js(scenario, "if(!el('consent').checked)el('consent').click();document.querySelector('[data-tab=care]').click();el('loadSlots').click()")
+            await(scenario, "el('slots').textContent.includes('예약')")
+            js(scenario, "el('consent').click();el('accountSettings').click();el('cancelErasure').click()")
+            assertTrue(prefs.all.keys.any { it.startsWith("day:") })
+            js(scenario, "el('accountSettings').click();el('confirmErasure').click()")
+            val deadline = SystemClock.elapsedRealtime() + 60000
+            while ((prefs.all.isNotEmpty() || identity.contains("demo_uid")) && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(200)
+            }
+            assertTrue(prefs.all.isEmpty())
+            assertFalse(identity.contains("demo_uid"))
+        } finally { scenario.close() }
+    }
+
     @Test fun sendsVoiceTextCreatesDraftAndBooksDemoSlot() {
         val arguments = androidx.test.platform.app.InstrumentationRegistry.getArguments()
         org.junit.Assume.assumeTrue(BuildConfig.WELLNESS_DEMO && arguments.getString("wellnessDemoServer") == "true")

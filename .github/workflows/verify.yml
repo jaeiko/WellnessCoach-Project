@@ -58,8 +58,11 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - run: bash ./gradlew -PwellnessDemo=true :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug
         working-directory: android-app
+      - name: Compile Android and Wear releases with a deployment URL
+        run: bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:assembleRelease :wear:assembleRelease
+        working-directory: android-app
   ios:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Check App Store SDK and compile unsigned device release

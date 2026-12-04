@@ -218,16 +218,42 @@ function requireConsent() {
 }
 async function api(route, payload) {
   requireConsent();
-  return native("api", { route, payload });
+  try {
+    return await native("api", { route, payload });
+  } catch (error) {
+    if (error.message.includes("다시 동의")) el("consent").checked = false;
+    throw error;
+  }
 }
+let privacyInfo = null;
+async function showPrivacy() {
+  privacyInfo = await native("disclosure");
+  el("processor").textContent = "AI 처리 제공자 · " + privacyInfo.provider +
+    (privacyInfo.geminiCache ? " · 지식 자료를 조회할 때 Google Gemini에도 질문이 전달돼요." : "");
+  el("policyLink").hidden = !privacyInfo.policyUrl;
+  el("acceptSharing").hidden = el("consent").checked;
+  el("privacyPanel").hidden = false;
+  el("privacyPanel").scrollIntoView();
+}
+on("readPrivacy", showPrivacy);
+on("closePrivacy", () => { el("privacyPanel").hidden = true; });
+on("policyLink", () => native("open", {url: privacyInfo.policyUrl}));
+on("acceptSharing", async () => {
+  await native("consent", {allow: true, version: privacyInfo.version});
+  el("consent").checked = true;
+  el("privacyPanel").hidden = true;
+});
 el("consent").onchange = async () => {
   try {
-    await native("consent", { allow: el("consent").checked });
-  } catch (e) {
-    el("consent").checked = false;
-    status(e.message);
-  }
+    if (el("consent").checked && !demo) {
+      el("consent").checked = false;
+      await showPrivacy();
+    } else {
+      await native("consent", {allow: el("consent").checked});
+    }
+  } catch (e) { el("consent").checked = false; status(e.message); }
 };
+
 on("save", async () => {
   const day = selected,
     entry = capture(),
@@ -581,5 +607,6 @@ async function init() {
   loadEntry();
   await show("journal");
   if (data.privacy) showAccountDeletion();
+  if (data.reviewSharing) await showPrivacy();
 }
 init().catch((e) => status(e.message));

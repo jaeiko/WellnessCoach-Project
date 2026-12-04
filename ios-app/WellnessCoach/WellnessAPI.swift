@@ -7,6 +7,7 @@ struct MindError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+enum WellnessPolicyError: Error { case changed }
 private enum FirebaseIdentityError: Error { case deleted }
 
 actor WellnessAPI {
@@ -91,7 +92,7 @@ actor WellnessAPI {
         identity = nil
     }
 
-    func post(_ route: String, body: [String: Any], demo: Bool, demoUID: String) async throws -> [String: Any] {
+    func post(_ route: String, body: [String: Any], demo: Bool, demoUID: String, consent: String?) async throws -> [String: Any] {
         guard ["reflection", "appointments", "chat"].contains(route) else { throw MindError("요청을 확인해주세요.") }
         var data = body
         if demo {
@@ -103,21 +104,36 @@ actor WellnessAPI {
         }
         let (uid, token) = try await credential(key)
         data["userId"] = uid
-        return try await send(route, body: data, token: token, demo: false)
+        return try await send(route, body: data, token: token, demo: false, consent: consent)
     }
 
-    private func send(_ route: String, body: [String: Any], token: String?, demo: Bool) async throws -> [String: Any] {
+    private func endpoint(_ route: String, demo: Bool) throws -> URL {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "WellnessAPIURL") as? String,
               let base = URL(string: raw), base.host != nil,
               base.scheme == "https" || (demo && base.scheme == "http" && ["localhost","127.0.0.1"].contains(base.host ?? "")) else {
             throw MindError("코치 서버 주소를 확인해주세요.")
         }
-        var request = URLRequest(url: base.appendingPathComponent(route))
+        return base.appendingPathComponent(route)
+    }
+
+    func disclosure(demo: Bool) async throws -> [String: Any] {
+        let (data, response) = try await session.data(from: endpoint("privacy", demo: demo))
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let info = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw MindError("데이터 처리 안내를 열지 못했어요.")
+        }
+        return info
+    }
+
+    private func send(_ route: String, body: [String: Any], token: String?, demo: Bool, consent: String? = nil) async throws -> [String: Any] {
+        var request = URLRequest(url: try endpoint(route, demo: demo))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let consent { request.setValue(consent, forHTTPHeaderField: "X-Wellness-Consent") }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (bytes, response) = try await session.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 428 { throw WellnessPolicyError.changed }
         guard let obj = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
             throw MindError("서버 응답을 읽지 못했어요.")
         }
