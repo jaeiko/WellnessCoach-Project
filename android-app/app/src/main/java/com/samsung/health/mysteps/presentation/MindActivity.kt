@@ -135,7 +135,9 @@ class MindActivity : ComponentActivity() {
                 }
                 return JSONObject().put("entries", entries).put("habits", JSONArray(journal.getString("habits", "[]")))
                     .put("date", intent.getStringExtra("date") ?: LocalDate.now().toString())
-                     .put("reviewSharing", intent.getBooleanExtra("reviewSharing", false)).put("privacy", intent.getBooleanExtra("privacy", false)).put("consent", identity.sharingAllowed).put("demo", BuildConfig.WELLNESS_DEMO)
+                    .put("reviewSharing", intent.getBooleanExtra("reviewSharing", false))
+                    .put("privacy", intent.getBooleanExtra("privacy", false))
+                    .put("consent", identity.sharingAllowed).put("demo", BuildConfig.WELLNESS_DEMO)
             }
             "week" -> return week(LocalDate.parse(data.getString("end")))
             "health" -> if (!BuildConfig.WELLNESS_DEMO) healthStore.requestPermissions(Permissions.PERMISSIONS, this)

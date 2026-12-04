@@ -8,15 +8,13 @@
 
 정산·환불·다기관 계약처럼 여러 테이블을 조인하거나 원장 대사를 자주 해야 한다면 그 영역은 PostgreSQL이 더 알맞다. 그 시점에도 사용자 인증과 원장을 별도로 운영할 수 있다. 국내 이용자가 중심이라면 새 Firestore DB를 만들 때 서울 리전 가용성과 서버와의 거리를 확인한다. DB 위치는 생성 후 변경할 수 없고, AI 공급자의 처리 지역과 보관 조건은 별도로 결정된다. [Firestore 위치](https://firebase.google.com/docs/firestore/locations)
 
-## 실제 데이터 흐름
-
-### 실행 환경
+## 실행 환경
 
 서버·CI·Docker의 Python은 3.15.2, 에이전트 프레임워크는 Google ADK 2.16.0이다. Firebase Admin Python은 7.8.0으로 업데이트했다. 해당 SDK가 요구하는 HTTPX 0.28.1과 검증한 전이 의존성 버전을 함께 고정했다. [Python 3.15.2](https://www.python.org/downloads/release/python-3152/) · [Firebase Admin 7.8.0](https://pypi.org/project/firebase-admin/7.8.0/) · [ADK 2.16.0](https://github.com/google/adk-python/releases/tag/v2.16.0)
 
 Android는 Gradle 9.9.3, Android Gradle Plugin 9.5.3, JDK 21, Firebase BoM 35.2.0을 사용한다. Kotlin 2.5.0에서 Hilt 2.61의 메타데이터 처리 오류를 재현해 Kotlin 2.4.21을 사용했다. Samsung Health Data와 Sensor SDK는 저장소에 포함된 1.0.0과 1.4.0을 사용한다. 새 바이너리 1.1.0과 1.4.1은 각각의 배포 약관과 실제 기기 호환성을 확인한 뒤 교체할 수 있다. [Samsung Data SDK](https://developer.samsung.com/health/data/overview.html) · [Samsung Sensor SDK](https://developer.samsung.com/health/sensor/overview.html)
 
-### 데이터별 저장 위치
+## 데이터별 저장 위치
 
 | 데이터 | 저장과 접근 |
 | --- | --- |
