@@ -71,6 +71,9 @@ jobs:
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           test "${sdk%%.*}" -ge 26
           xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/WellnessRelease" CODE_SIGNING_ALLOWED=NO build
+          release_plist="$RUNNER_TEMP/WellnessRelease/Build/Products/Release-iphoneos/WellnessCoach.app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$release_plist")" = com.wellnesscoach.mobile
+          plutil -extract FirebaseAPIKey raw "$release_plist" | grep -Eq '^AIza[A-Za-z0-9_-]{35}$'
       - name: Build iPhone simulator app
         run: xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/WellnessBuild" CODE_SIGNING_ALLOWED=NO build
       - name: Check bundled diary and entitlements

@@ -34,12 +34,13 @@ Android는 Gradle 9.9.3, Android Gradle Plugin 9.5.3, JDK 21, Firebase BoM 35.2.
 
 ## 서버 배포
 
-1. 운영 전용 Firebase 프로젝트에 Android 패키지 `com.samsung.health.mysteps`와 iOS 번들 `com.wellnesscoach.mobile`을 등록하고 대상 Firestore 데이터베이스와 리전을 확인한다. `firebase/firebase.json`에는 앱이 사용하는 익명 인증 제공자가 선언돼 있다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
+1. 두 앱의 운영 프로젝트는 `wellnesscoach-agentic-ai`이며 Android 패키지는 `com.samsung.health.mysteps`, iOS 번들은 `com.wellnesscoach.mobile`이다. 운영자가 Firebase 콘솔에서 확인한 데이터베이스는 서울 `asia-northeast3`의 `(default)`이며 Standard 에디션, Firestore Native 모드다. 앱은 Firebase 익명 인증으로 시작한다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
 2. 서버 실행 계정에 필요한 Firestore 읽기·쓰기와 Firebase Auth 사용자 조회·삭제 권한을 부여한다. 관리형 환경에서는 실행 계정의 Application Default Credentials를 사용한다. 파일 방식 키를 쓸 때는 서버의 비공개 경로에 마운트한다.
 3. 서비스 소유자의 개인정보 처리방침 URL을 `WELLNESS_PRIVACY_URL`에 설정한다. 앱의 데이터 처리 안내에서 열 수 있다. LiteLLM을 쓰면 `WELLNESS_AI_PROCESSOR`에 처리 업체의 표시 이름을 설정한다. Gemini와 선택형 지식 캐시 설정 방법은 모델 문서에 있다. 새 모바일 앱은 동의한 제공자가 바뀌면 서버가 기존 동의로 보낸 요청을 반려하고 새 안내를 확인하게 한다. [모델 설정](ADK.md)
 4. 대상 프로젝트 ID로 익명 인증과 서버 전용 Firestore 규칙을 배포한다. TTL 구성을 적용할 때는 해당 프로젝트의 과금 및 권한 조건을 확인한다. 첫 명령으로 익명 인증과 규칙을 적용할 수 있고 두 번째 명령은 TTL을 포함한 인덱스 구성을 적용한다.
 
 ```bash
+export WELLNESS_FIREBASE_PROJECT="wellnesscoach-agentic-ai"
 npx -y firebase-tools@latest deploy --only auth,firestore:rules --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
 npx -y firebase-tools@latest deploy --only firestore:indexes --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
 ```
@@ -56,11 +57,17 @@ docker build --build-arg REQUIREMENTS=requirements-litellm.txt -t wellnesscoach-
 
 ```bash
 cd backend-python
-export WELLNESS_FIREBASE_PROJECT="your-firebase-project-id"
+export WELLNESS_FIREBASE_PROJECT="wellnesscoach-agentic-ai"
 python -m check_firebase --project "$WELLNESS_FIREBASE_PROJECT"
 ```
 
-Admin SDK는 ADC로 실행 계정, Workload Identity Federation 구성, 기존 서비스 계정 파일을 읽는다. 교차 프로젝트 배포에서는 `WELLNESS_FIREBASE_PROJECT`를 앱의 Firebase 프로젝트에 맞춘다. 모바일 앱 설정은 Android의 `google-services.json`과 iOS 빌드의 `FIREBASE_API_KEY`에 해당 프로젝트에서 발급한 값을 사용한다. [Admin SDK 초기화](https://firebase.google.com/docs/admin/setup)
+서버를 배포하기 전에도 같은 실행 계정으로 설문 저장을 점검할 수 있다. 아래 명령은 합성 응답 하나를 저장하고, 다른 대화방에서 다시 읽은 뒤 테스트 문서를 삭제한다. AI 모델은 호출하지 않는다.
+
+```bash
+python -m check_firebase --project "$WELLNESS_FIREBASE_PROJECT" --survey-round-trip
+```
+
+Admin SDK는 ADC로 실행 계정, Workload Identity Federation 구성, 기존 서비스 계정 파일을 읽는다. 교차 프로젝트 배포에서는 `WELLNESS_FIREBASE_PROJECT`를 앱의 Firebase 프로젝트에 맞춘다. Android는 `google-services.json`을 사용한다. iPhone의 REST 인증은 등록된 `GoogleService-Info.plist`의 `API_KEY`를 기본값으로 사용하며 빌드 설정 `FIREBASE_API_KEY`로 바꿀 수 있다. [Admin SDK 초기화](https://firebase.google.com/docs/admin/setup)
 
 ## 기존 SQLite 예약이 있는 경우
 

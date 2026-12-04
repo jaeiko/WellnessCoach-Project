@@ -71,7 +71,7 @@ Mac에서 `ios-app/WellnessCoach.xcodeproj`를 열고 `WellnessCoach` 스킴과 
 
 Actions 실행의 Artifacts에서 `WellnessCoach-iPhone-Simulator`를 받으면 Mac에서 데모 빌드를 바로 사용할 수 있습니다. 내려받은 압축과 그 안의 ZIP을 풀고, Xcode에서 실행한 iPhone 시뮬레이터 위로 `WellnessCoach.app`을 끌어 놓습니다.
 
-실기기용은 Xcode의 Signing & Capabilities에서 본인의 Team과 HealthKit을 설정하고 Firebase에 등록한 번들 ID를 사용합니다. 빌드 설정 `WELLNESS_DEMO=NO`, `WELLNESS_API_URL=https://YOUR_SERVER/`, `FIREBASE_API_KEY`에 해당 iOS 앱의 Firebase 웹 API 키를 지정합니다. 서비스 계정 키는 서버에만 둡니다. 건강 앱 읽기, 마이크, 음성 인식 권한을 기능별로 요청합니다. 한국어 기기 내 인식이 없는 환경에서는 글로 입력할 수 있습니다. Android의 기기 내 음성 인식은 API 31 이상에서 지원 여부를 확인합니다.
+실기기용은 Xcode의 Signing & Capabilities에서 본인의 Team과 HealthKit을 설정합니다. Android와 iPhone은 `wellnesscoach-agentic-ai`에 등록돼 있습니다. iPhone은 `com.wellnesscoach.mobile`에 발급된 공개 Firebase 앱 키를 사용합니다. 다른 Firebase 환경을 사용할 때는 `FIREBASE_API_KEY`를 빌드 설정으로 지정할 수 있습니다. 운영 빌드에는 `WELLNESS_DEMO=NO`와 배포한 서버의 HTTPS 주소 `WELLNESS_API_URL`을 지정합니다. 건강 앱 읽기, 마이크, 음성 인식 권한을 기능별로 요청합니다. 한국어 기기 내 인식이 없는 환경에서는 글로 입력할 수 있습니다. Android의 기기 내 음성 인식은 API 31 이상에서 지원 여부를 확인합니다.
 
 ## 실제 서비스 연결
 

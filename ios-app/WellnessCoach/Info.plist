@@ -19,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>FirebaseAPIKey</key>
-	<string>$(FIREBASE_API_KEY)</string>
+	<string>$(FIREBASE_API_KEY:default=AIzaSyCbUCvjnnMWAAzuJC0gQoSdhHAYEm6KTaE)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>

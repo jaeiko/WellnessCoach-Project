@@ -76,6 +76,15 @@ class FirebaseFlows(unittest.TestCase):
         from check_firebase import check
         self.assertEqual(check(PROJECT), {"project": PROJECT, "Auth": "emulator", "Firestore": "emulator"})
 
+    def test_connection_check_removes_its_synthetic_survey(self):
+        from check_firebase import check
+        probe = uuid4()
+        user = self.db.collection("users").document("wellness_check_" + probe.hex)
+        with patch("check_firebase.uuid4", return_value=probe):
+            check(PROJECT, survey_round_trip=True)
+        self.assertEqual(list(user.collection("surveys").stream()), [])
+        self.assertFalse(user.get().exists)
+
     def test_shift_worker_reuses_yesterdays_survey_across_rooms(self):
         from util import get_health_questionnaire
         uid, headers = self.account()

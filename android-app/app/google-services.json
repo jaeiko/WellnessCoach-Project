@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "783187207537",
-    "project_id": "wellnesscoachai",
-    "storage_bucket": "wellnesscoachai.firebasestorage.app"
+    "project_number": "1061722726981",
+    "project_id": "wellnesscoach-agentic-ai",
+    "storage_bucket": "wellnesscoach-agentic-ai.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:783187207537:android:b3044e81db0c9e93fec2d0",
+        "mobilesdk_app_id": "1:1061722726981:android:f14885f2a3eb5290a6f92c",
         "android_client_info": {
           "package_name": "com.samsung.health.mysteps"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAacFoi8YNz6llZ2fUSjwZl2wf7IrJdaO0"
+          "current_key": "AIzaSyBt3O0ZOy7sENPTNKuZq7qDb9KlGSUURxI"
         }
       ],
       "services": {
