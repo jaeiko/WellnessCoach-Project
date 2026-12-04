@@ -1,5 +1,22 @@
 # 개선 및 검증 기록
 
+## 2026년 12월 4일 변경
+
+- 백엔드 테스트 29개를 통과했다. 같은 날짜의 설문 건너뛰기·재열기·수정, 날짜와 계정 분리, 중복 예약 차단과 상담사별 메모 접근, LiteLLM과 로컬 모델 호환 서버 간의 실제 HTTP 요청을 포함한다.
+- Android JVM 테스트 11개와 Android 11 에뮬레이터의 UI 테스트 6개를 통과했다. 1080×1920 화면에서 일기 저장·화면 재생성·주간 회고·삭제, 텍스트로 보낸 음성 코치 요청·일기 초안·연습 예약·입장 안내·취소까지 확인했다. 마이크 인식과 실제 상담 통화는 이 테스트의 범위 밖이다.
+- iPhone 시뮬레이터용 Xcode 빌드와 시뮬레이터 UI 테스트를 GitHub Actions macOS에서 실행한다. 테스트는 앱의 마음 일기를 열고 주간 회고로 이동해 합성 기록이 7개인지 확인한다.
+- 날짜별 재시도가 처음 선택한 날과 수치를 보존하도록 수정했다. 기기 백업에서 일기·동의를 제외하고 Android의 이전 동의는 업데이트 뒤 다시 받는다.
+- 실제 Firestore·Firebase 로그인, 상용 AI 품질·비용, 한국어 마이크와 실제 HealthKit·Samsung Health·Galaxy Watch 데이터, 제휴 상담사 통화, Apple 기기 서명과 TestFlight 배포는 별도 실연동 항목이다.
+
+선택형 모델 어댑터까지 실행하려면 `requirements-litellm.txt`를 설치한다. Android UI의 서버 연동 테스트는 로컬 8000번 포트에 데모 서버를 실행한 뒤 아래 명령으로 포함한다.
+
+```bash
+cd android-app
+bash ./gradlew -PwellnessDemo=true -Pandroid.testInstrumentationRunnerArguments.wellnessDemoServer=true :app:connectedDebugAndroidTest
+```
+
+## 2026년 11월 기준 검증 이력
+
 검증일: 2026-11-03 (Asia/Seoul). 변경 기준: 원격 main `d0841513006adbdba99f52662dbc77282b3f4d5c`.
 
 ## 검증 범위

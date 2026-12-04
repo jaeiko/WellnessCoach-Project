@@ -29,6 +29,33 @@ class MindJournalTest {
         fail("Condition never became true: $condition. Status: " + js(scenario,"document.querySelector('output')?.textContent"))
     }
 
+    @Test fun sendsVoiceTextCreatesDraftAndBooksDemoSlot() {
+        val arguments = androidx.test.platform.app.InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(BuildConfig.WELLNESS_DEMO && arguments.getString("wellnessDemoServer") == "true")
+        val scenario = ActivityScenario.launch(MindActivity::class.java)
+        try {
+            await(scenario, "!!document.querySelector('#date')?.value")
+            js(scenario, "if(!el('consent').checked)el('consent').click();document.querySelector('[data-tab=voice]').click()")
+            await(scenario, "el('voice').hidden===false")
+            js(scenario, "el('utterance').value='오늘은 슬프지 않았다.';el('sendVoice').click()")
+            await(scenario, "el('turns').textContent.includes('AI ·')")
+            js(scenario, "el('toDiary').click()")
+            await(scenario, "el('diary').value.includes('오늘은 슬프지 않았다.')")
+            js(scenario, "el('draft').click()")
+            await(scenario, "el('status').textContent.includes('데모 초안')")
+            js(scenario, "document.querySelector('[data-tab=care]').click();el('loadSlots').click()")
+            await(scenario, "el('slots').textContent.includes('이 시간 예약')")
+            js(scenario, "el('note').value='테스트 메모';el('slots').querySelector('button').click()")
+            await(scenario, "el('previewNote').textContent.includes('테스트 메모')")
+            js(scenario, "el('bookSlot').click()")
+            await(scenario, "el('slots').textContent.includes('내 예약')")
+            js(scenario, "el('slots').querySelector('button').click()")
+            await(scenario, "el('status').textContent.includes('연습 예약')")
+            js(scenario, "el('slots').querySelectorAll('button')[1].click()")
+            await(scenario, "el('status').textContent.includes('예약을 취소')")
+        } finally { scenario.close() }
+    }
+
     @Test fun savesJournalLocallyAndRestoresItInReview() {
         val scenario = ActivityScenario.launch(MindActivity::class.java)
         try {

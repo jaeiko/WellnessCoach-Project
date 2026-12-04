@@ -1,4 +1,5 @@
 """Provider selection shared by the coach and ephemeral journal/voice turns."""
+
 import os
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ def coach_model():
     if os.environ["WELLNESS_MODEL_PROVIDER"] != "litellm":
         raise ValueError("Unsupported WELLNESS_MODEL_PROVIDER")
     from google.adk.models.lite_llm import LiteLlm
+
     options = {}
     if os.getenv("WELLNESS_MODEL_BASE_URL"):
         options["api_base"] = os.environ["WELLNESS_MODEL_BASE_URL"]
@@ -28,7 +30,9 @@ async def run_turn(agent: Agent, text: str, user: str, session: str) -> str:
     content = types.Content(role="user", parts=[types.Part(text=text)])
     answer = ""
     try:
-        async for event in runner.run_async(user_id=user, session_id=session, new_message=content):
+        async for event in runner.run_async(
+            user_id=user, session_id=session, new_message=content
+        ):
             if event.is_final_response() and event.content:
                 parts = event.content.parts or []
                 visible = "".join(part.text or "" for part in parts if not part.thought)
@@ -42,5 +46,7 @@ async def run_turn(agent: Agent, text: str, user: str, session: str) -> str:
 
 
 async def private_turn(instruction: str, content: str, user: str) -> str:
-    agent = Agent(name="WellnessReflection", model=coach_model(), instruction=instruction)
+    agent = Agent(
+        name="WellnessReflection", model=coach_model(), instruction=instruction
+    )
     return await run_turn(agent, content, user, uuid4().hex)

@@ -8,21 +8,28 @@ import os
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 
-def initialize_firebase():
-    """
-    Firebase 앱을 초기화하고 Firestore 클라이언트를 반환합니다.
-    이미 초기화된 경우, 기존 앱을 사용합니다.
-    """
-    try:
-        # 앱이 이미 초기화되었는지 확인
-        firebase_admin.get_app()
-    except ValueError:
-        # 초기화되지 않았다면, 서비스 계정 키를 사용하여 초기화
-        key_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-        cred = credentials.Certificate(key_path) if key_path else credentials.ApplicationDefault()
-        firebase_admin.initialize_app(cred)
+from threading import Lock
+from firebase_admin import auth
 
-    return firestore.client()
+_app_lock = Lock()
+
+
+def firebase_app():
+    with _app_lock:
+        try:
+            return firebase_admin.get_app()
+        except ValueError:
+            path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+            credential = credentials.Certificate(path) if path else credentials.ApplicationDefault()
+            return firebase_admin.initialize_app(credential)
+
+
+def initialize_firebase():
+    return firestore.client(firebase_app())
+
+
+def verify_user_token(token):
+    return auth.verify_id_token(token, app=firebase_app())
 
 
 def save_analysis_json(db, user_id: str, session_id: str, analysis_data: dict):

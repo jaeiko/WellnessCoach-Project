@@ -5,7 +5,8 @@ data class ChatRequest(
     val userId: String,
     val sessionId: String,
     val message: String,
-    val healthData: Map<String, Any>? = null // 널 허용 타입으로 추가
+    val healthData: Map<String, Any>? = null,
+    val observationDate: String? = null
 )
 
 // 서버로부터 받을 응답 모델

@@ -102,7 +102,7 @@ class MindActivity : ComponentActivity() {
         when (action) {
             "bootstrap" -> {
                 val entries = JSONObject()
-                journal.all.filterKeys { it.startsWith("day:") }.forEach { (key, raw) ->
+                checkins.all.filterKeys { it.startsWith("day:") }.forEach { (key, raw) ->
                     val day = key.removePrefix("day:")
                     val entry = JSONObject(raw as String)
                     entry.put("energy", checkins.getString(day, "") ?: "")
@@ -117,9 +117,11 @@ class MindActivity : ComponentActivity() {
             "saveDay" -> {
                 val day = LocalDate.parse(data.getString("date")).toString()
                 val entry = data.optJSONObject("entry")
-                journal.edit().apply { if (entry == null) remove("day:$day") else putString("day:$day", entry.toString()) }.apply()
-                checkins.edit().apply { val energy = entry?.optString("energy").orEmpty()
-                    if (energy.isEmpty()) remove(day) else putString(day, energy) }.apply()
+                val editor = checkins.edit()
+                if (entry == null) editor.remove("day:$day") else editor.putString("day:$day", entry.toString())
+                val energy = entry?.optString("energy").orEmpty()
+                if (energy.isEmpty()) editor.remove(day) else editor.putString(day, energy)
+                if (!withContext(Dispatchers.IO) { editor.commit() }) throw MindError("일기를 저장하지 못했어요. 다시 시도해주세요.")
             }
             "habits" -> journal.edit().putString("habits", data.getJSONArray("items").toString()).apply()
             "consent" -> identity.sharingAllowed = data.getBoolean("allow")

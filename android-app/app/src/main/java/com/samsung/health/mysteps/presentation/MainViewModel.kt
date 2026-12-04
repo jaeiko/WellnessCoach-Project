@@ -133,7 +133,7 @@ class MainViewModel @Inject constructor(
                 prepared = true
             }
             val (user, token) = identity.credentials()
-            chatApiService.sendMessage(ChatRequest(user, sessionId, message.trim(), payload), token)
+            chatApiService.sendMessage(ChatRequest(user, sessionId, message.trim(), payload, date.toString()), token)
         }
         _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
         submit(message, request)

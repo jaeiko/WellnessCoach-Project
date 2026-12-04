@@ -12,6 +12,15 @@ import javax.inject.Singleton
 @Singleton
 class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
     private val preferences = context.getSharedPreferences("wellness_privacy", Context.MODE_PRIVATE)
+    init {
+        // A restored preference from an older release must not transfer consent to another device.
+        val installation = java.io.File(context.noBackupFilesDir, "local-consent-v1")
+        if (!installation.exists()) {
+            preferences.edit().remove("sharing_allowed").commit()
+            installation.createNewFile()
+        }
+    }
+
     var sharingAllowed: Boolean
         get() = preferences.getBoolean("sharing_allowed", false)
         set(value) { preferences.edit().putBoolean("sharing_allowed", value).apply() }

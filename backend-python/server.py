@@ -7,7 +7,8 @@ import os
 from typing import Any, Literal
 from appointments import Appointments
 from reflections import Reflection, respond
-from survey import survey_day
+from survey import sounds_like_reply, survey_day
+from datetime import date
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -22,6 +23,7 @@ class ChatRequest(BaseModel):
     sessionId: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     message: str = Field(min_length=1, max_length=4000)
     healthData: dict[str, Any] | None = None
+    observationDate: date | None = None
 
     @field_validator("message")
     @classmethod
@@ -113,8 +115,8 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             try:
                 verifier = token_verifier
                 if verifier is None:
-                    from firebase_admin.auth import verify_id_token
-                    verifier = verify_id_token
+                    from firebase_utils import verify_user_token
+                    verifier = verify_user_token
                 identity = await asyncio.to_thread(verifier, authorization[7:])
             except Exception:
                 raise HTTPException(401, "인증을 확인해주세요.") from None
@@ -154,19 +156,24 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             notice = ""
             action = None
             reply = ""
+            needs_survey = ("분석" in request.message or request.healthData is not None) and not is_data_sufficient(data)
             if request.message == "설문 다시 보기":
                 action = "show"
             elif request.message.startswith("설문 답변:") or "제 답으로 분석" in request.message:
                 reply = request.message.removeprefix("설문 답변:").strip()
                 action = "answer" if reply else "show"
-            elif ("분석" in request.message or request.healthData is not None) and not is_data_sufficient(data):
+            elif sounds_like_reply(request.message):
+                action, reply = ("reply_or_ask" if needs_survey else "possible_reply"), request.message
+            elif needs_survey:
                 action = "ask"
             if action:
-                state, notice = await asyncio.to_thread(manager.survey, request.userId, survey_day(data),
+                day = request.observationDate.isoformat() if request.observationDate else survey_day(data)
+                state, notice = await asyncio.to_thread(manager.survey, request.userId, day,
                                                         request.sessionId, action, reply)
-                if notice == get_health_questionnaire():
+                if notice.startswith(get_health_questionnaire()):
                     return ChatResponse(chatResponse=notice + "\n답변은 ‘설문 답변: …’으로 남길 수 있어요.")
-                if state.get("answer"):
+                if state.get("answer") and notice:
+                    data.setdefault("date", day)
                     data["survey_self_report"] = state["answer"]
             raw = await asyncio.wait_for(manager.send_message_for_api(
                 request.message, data or None, request.userId, request.sessionId
