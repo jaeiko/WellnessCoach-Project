@@ -48,3 +48,8 @@ jobs:
         run: |
           test -f "$RUNNER_TEMP/WellnessBuild/Build/Products/Debug-iphonesimulator/WellnessCoach.app/mobile-ui/index.html"
           plutil -lint ios-app/WellnessCoach/WellnessCoach.entitlements
+      - name: Open diary and review a week on an iPhone
+        timeout-minutes: 18
+        run: |
+          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for runtime,items in reversed(list(devices.items())) if ".iOS-" in runtime for d in items if d["name"].startswith("iPhone")))')
+          xcodebuild test -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/WellnessBuild" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
