@@ -4,7 +4,10 @@ from contextlib import asynccontextmanager
 import json
 import logging
 import os
-from typing import Any
+from typing import Any, Literal
+from appointments import Appointments
+from reflections import Reflection, respond
+from survey import survey_day
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -26,6 +29,13 @@ class ChatRequest(BaseModel):
         if not value.strip():
             raise ValueError("메시지를 입력해주세요.")
         return value.strip()
+
+
+class Booking(BaseModel):
+    userId: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    action: Literal["list", "book", "cancel", "join"] = "list"
+    slot: str = Field(default="", max_length=200)
+    note: str = Field(default="", max_length=1000)
 
 
 class ChatResponse(BaseModel):
@@ -79,8 +89,13 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             except Exception as exc:
                 logger.error("Coach initialization failed (%s)", type(exc).__name__)
                 app.state.manager = None
-        yield
-        app.state.manager = None
+        app.state.appointments = Appointments(demo=selected_mode == "demo")
+        try:
+            yield
+        finally:
+            if app.state.appointments.temp:
+                app.state.appointments.temp.cleanup()
+            app.state.manager = None
 
     application = FastAPI(title="WellnessCoach", lifespan=lifespan)
 
@@ -91,11 +106,7 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             raise HTTPException(503, "코치 서버 설정을 확인해주세요.")
         return {"status": "ready", "mode": selected_mode}
 
-    @application.post("/chat", response_model=ChatResponse)
-    async def chat(request: ChatRequest, authorization: str | None = Header(default=None)):
-        manager = application.state.manager
-        if manager is None:
-            raise HTTPException(503, "코치 서버를 준비 중입니다.")
+    async def authenticate(user_id, authorization):
         if selected_mode == "live":
             if not authorization or not authorization.startswith("Bearer "):
                 raise HTTPException(401, "로그인이 필요합니다.")
@@ -107,20 +118,63 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
                 identity = await asyncio.to_thread(verifier, authorization[7:])
             except Exception:
                 raise HTTPException(401, "인증을 확인해주세요.") from None
-            if identity.get("uid") != request.userId:
+            if identity.get("uid") != user_id:
                 raise HTTPException(403, "다른 사용자의 데이터에 접근할 수 없습니다.")
+
+    @application.post("/reflection")
+    async def reflection(request: Reflection, authorization: str | None = Header(default=None)):
+        await authenticate(request.userId, authorization)
         try:
-            status = await asyncio.to_thread(manager.get_status, request.userId)
-            if "분석" in request.message and status != "AWAITING_SURVEY_RESPONSE" and not is_data_sufficient(request.healthData):
-                await asyncio.to_thread(manager.update_status, request.userId, "AWAITING_SURVEY_RESPONSE")
-                return ChatResponse(chatResponse=get_health_questionnaire())
+            return await asyncio.wait_for(respond(request, selected_mode == "demo"), timeout=50)
+        except TimeoutError:
+            raise HTTPException(504, "응답이 늦어지고 있어요.") from None
+        except Exception:
+            raise HTTPException(502, "AI에 연결하지 못했어요. 입력한 내용은 직접 편집할 수 있어요.") from None
+
+    @application.post("/appointments")
+    async def appointments(request: Booking, authorization: str | None = Header(default=None)):
+        await authenticate(request.userId, authorization)
+        return await asyncio.to_thread(application.state.appointments.execute, request.userId,
+                                       request.action, request.slot, request.note)
+
+    @application.get("/partners/{partner}/agenda")
+    async def agenda(partner: str, authorization: str = Header(default="")):
+        return await asyncio.to_thread(application.state.appointments.agenda, partner,
+                                       authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else "")
+
+    @application.post("/chat", response_model=ChatResponse)
+    async def chat(request: ChatRequest, authorization: str | None = Header(default=None)):
+        manager = application.state.manager
+        if manager is None:
+            raise HTTPException(503, "코치 서버를 준비 중입니다.")
+        await authenticate(request.userId, authorization)
+        try:
+            data = dict(request.healthData or {})
+            data.pop("survey_self_report", None)
+            notice = ""
+            action = None
+            reply = ""
+            if request.message == "설문 다시 보기":
+                action = "show"
+            elif request.message.startswith("설문 답변:") or "제 답으로 분석" in request.message:
+                reply = request.message.removeprefix("설문 답변:").strip()
+                action = "answer" if reply else "show"
+            elif ("분석" in request.message or request.healthData is not None) and not is_data_sufficient(data):
+                action = "ask"
+            if action:
+                state, notice = await asyncio.to_thread(manager.survey, request.userId, survey_day(data),
+                                                        request.sessionId, action, reply)
+                if notice == get_health_questionnaire():
+                    return ChatResponse(chatResponse=notice + "\n답변은 ‘설문 답변: …’으로 남길 수 있어요.")
+                if state.get("answer"):
+                    data["survey_self_report"] = state["answer"]
             raw = await asyncio.wait_for(manager.send_message_for_api(
-                request.message, request.healthData, request.userId, request.sessionId
+                request.message, data or None, request.userId, request.sessionId
             ), timeout=60)
             answer, new_status = parse_response(raw)
             if new_status:
                 await asyncio.to_thread(manager.update_status, request.userId, new_status)
-            return ChatResponse(chatResponse=answer)
+            return ChatResponse(chatResponse=(notice + "\n\n" if notice else "") + answer)
         except asyncio.TimeoutError:
             raise HTTPException(504, "응답이 지연되고 있어요. 잠시 후 다시 시도해주세요.") from None
         except Exception as exc:

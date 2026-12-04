@@ -54,6 +54,24 @@ class PersonaViewModelTest {
         advanceUntilIdle()
         coVerify { api.sendMessage(match { it.healthData?.get("date") == date.toString() }, any()) }
     }
+    @Test fun retryKeepsOriginalDayAndUnderstandsOrdinaryHealthQuestions() = runTest(dispatcher) {
+        val first = LocalDate.now().minusDays(2)
+        vm.onDateSelected(first)
+        advanceUntilIdle()
+        val requests = mutableListOf<com.samsung.health.mysteps.data.model.ChatRequest>()
+        coEvery { api.sendMessage(capture(requests), any()) } coAnswers {
+            if (requests.size == 1) throw java.io.IOException("offline")
+            ChatResponse("답변")
+        }
+        vm.sendMessage("이날 얼마나 걸었어?")
+        advanceUntilIdle()
+        vm.onDateSelected(first.plusDays(1))
+        advanceUntilIdle()
+        vm.retryMessage()
+        advanceUntilIdle()
+        assertEquals(first.toString(), requests.first().healthData?.get("date"))
+        assertEquals(requests.first().healthData, requests.last().healthData)
+    }
     @Test fun networkFailureKeepsRetryAndResetsSending() = runTest(dispatcher) {
         advanceUntilIdle()
         coEvery { api.sendMessage(any(), any()) } throws java.io.IOException("offline")

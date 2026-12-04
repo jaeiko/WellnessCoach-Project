@@ -41,6 +41,8 @@ android {
         }
     }
 
+    sourceSets["main"].assets.srcDir("../../mobile-ui")
+
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 

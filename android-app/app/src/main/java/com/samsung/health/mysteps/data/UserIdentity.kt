@@ -15,7 +15,9 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
     var sharingAllowed: Boolean
         get() = preferences.getBoolean("sharing_allowed", false)
         set(value) { preferences.edit().putBoolean("sharing_allowed", value).apply() }
-    private val demoId = "demo_${UUID.randomUUID()}"
+    private val demoId = preferences.getString("demo_uid", null) ?: "demo_${UUID.randomUUID()}".also {
+        preferences.edit().putString("demo_uid", it).apply()
+    }
 
     suspend fun credentials(): Pair<String, String?> {
         if (BuildConfig.WELLNESS_DEMO) return demoId to null

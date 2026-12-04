@@ -53,8 +53,7 @@ class ReadGroupedStepsByTimeRangeUseCase @Inject constructor(
 
         val stepList: ArrayList<GroupedData> = ArrayList()
         result.dataList.forEach { aggregatedData ->
-            var stepCount = 0L
-            aggregatedData.value?.let { stepCount = it }
+            val stepCount = aggregatedData.value ?: return@forEach
             val startTime = aggregatedData.startTime.atZone(ZoneId.systemDefault())
             val groupedData = GroupedData(stepCount, startTime.toLocalDateTime())
             stepList.add(groupedData)

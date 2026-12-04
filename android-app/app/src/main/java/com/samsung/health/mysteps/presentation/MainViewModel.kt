@@ -45,6 +45,7 @@ class MainViewModel @Inject constructor(
     private val _sharingAllowed = MutableStateFlow(identity.sharingAllowed)
     val sharingAllowed = _sharingAllowed.asStateFlow()
     private var readJob: Job? = null
+    private var retryAction: (() -> Unit)? = null
     var demoPersona = "일반 기록"
         private set
 
@@ -86,9 +87,8 @@ class MainViewModel @Inject constructor(
             try {
                 if (BuildConfig.WELLNESS_DEMO) {
                     val missing = demoPersona == "신규 사용자"
-                    val count = if (demoPersona == "0걸음") 0L else 4280L + date.dayOfMonth * 37L
-                    _state.value = State(permissionsGranted = !missing, steps = StepData(count, 6000, arrayListOf()),
-                        sleepData = if (missing || demoPersona == "수면 미기록") null else SleepData(427, listOf(SleepStage("DEEP", 86), SleepStage("LIGHT", 247), SleepStage("REM", 94))),
+                    val (steps, sleep) = recordsFor(date)
+                    _state.value = State(permissionsGranted = !missing, steps = steps, sleepData = sleep,
                         hasRecords = !missing, isLoading = false,
                         message = if (missing) "건강 기록을 연결하면 하루의 변화를 볼 수 있어요." else null)
                 } else if (_state.value.permissionsGranted) {
@@ -107,40 +107,71 @@ class MainViewModel @Inject constructor(
         _state.update { it.copy(isLoading = false, hasRecords = false, message = "건강 기록을 읽지 못했어요. Samsung Health 설치와 권한을 확인하고 다시 연결해주세요.") }
     }
 
+    fun refreshPrivacy() { _sharingAllowed.value = identity.sharingAllowed }
+
     fun setSharingAllowed(allowed: Boolean) {
         identity.sharingAllowed = allowed
         _sharingAllowed.value = allowed
     }
 
-    fun sendMessage(message: String) = send(message, appendUser = true)
-
-    private fun send(message: String, appendUser: Boolean) {
-        if (message.isBlank() || _isSending.value || (!BuildConfig.WELLNESS_DEMO && !_sharingAllowed.value)) return
-        val selectedAtSend = _selectedDate.value
-        val date = if (message.contains("오늘")) LocalDate.now() else selectedAtSend
+    fun sendMessage(message: String, attachRecords: Boolean = false) {
+        if (!canSend() || message.isBlank()) return
+        val selected = _selectedDate.value
+        val date = if ("오늘" in message) LocalDate.now() else selected
+        val wantsRecords = attachRecords || listOf("분석", "걸음", "걸었", "수면", "얼마나 잤").any { it in message }
         val snapshot = _state.value
+        val persona = demoPersona
+        var payload: Map<String, Any>? = null
+        var prepared = false
+        val request = suspend {
+            if (!prepared) {
+                payload = if (wantsRecords && snapshot.permissionsGranted) {
+                    val (steps, sleep) = if (date == selected && snapshot.hasRecords && !snapshot.isLoading)
+                        snapshot.steps to snapshot.sleepData else recordsFor(date, persona)
+                    healthPayload(date, steps, sleep) + ("source" to if (BuildConfig.WELLNESS_DEMO) "synthetic_demo" else "samsung_health")
+                } else if (wantsRecords) mapOf("date" to date.toString()) else null
+                prepared = true
+            }
+            val (user, token) = identity.credentials()
+            chatApiService.sendMessage(ChatRequest(user, sessionId, message.trim(), payload), token)
+        }
+        _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
+        submit(message, request)
+    }
+
+    private fun canSend() = !_isSending.value && (BuildConfig.WELLNESS_DEMO || _sharingAllowed.value)
+
+    private fun submit(message: String, request: suspend () -> ChatResponse) {
+        if (!canSend()) return
         _isSending.value = true
         _failedMessage.value = null
-        if (appendUser) _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
+        retryAction = null
         viewModelScope.launch {
             try {
-                val payload = if (message.contains("분석") && snapshot.permissionsGranted && snapshot.hasRecords && !snapshot.isLoading) {
-                    val steps = if (BuildConfig.WELLNESS_DEMO && date != selectedAtSend) StepData(if (demoPersona == "0걸음") 0 else 4280L + date.dayOfMonth * 37L, 6000, arrayListOf()) else if (date == selectedAtSend) snapshot.steps else readStepDataUseCase(date)
-                    val sleep = if (BuildConfig.WELLNESS_DEMO) snapshot.sleepData else if (date == selectedAtSend) snapshot.sleepData else readSleepDataUseCase(date)
-                    healthPayload(date, steps, sleep) + ("source" to if (BuildConfig.WELLNESS_DEMO) "synthetic_demo" else "samsung_health")
-                } else null
-                val credentials = identity.credentials()
-                val response = chatApiService.sendMessage(ChatRequest(credentials.first, sessionId, message.trim(), payload), credentials.second)
+                val response = request()
                 require(response.chatResponse.isNotBlank())
                 _chatMessages.update { it + ChatMessage(text = response.chatResponse.trim(), sender = Sender.MODEL) }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
                 _failedMessage.value = message
+                retryAction = { submit(message, request) }
             } finally { _isSending.value = false }
         }
     }
 
-    fun retryMessage() { _failedMessage.value?.let { send(it, appendUser = false) } }
+    suspend fun recordsFor(date: LocalDate, persona: String = demoPersona): Pair<StepData, SleepData?> {
+        if (!BuildConfig.WELLNESS_DEMO) return readStepDataUseCase(date) to readSleepDataUseCase(date)
+        val count = when (persona) {
+            "신규 사용자" -> null
+            "0걸음" -> 0L
+            else -> 4280L + date.dayOfMonth * 37L
+        }
+        val sleep = if (count == null || persona == "수면 미기록") null else
+            SleepData(427, listOf(SleepStage("DEEP", 86), SleepStage("LIGHT", 247), SleepStage("REM", 94)))
+        return StepData(count, 6000, arrayListOf()) to sleep
+    }
+
+    fun retryMessage() { retryAction?.invoke() }
     fun showChat() { _isChatVisible.value = true }
     fun hideChat() { _isChatVisible.value = false }
     fun userAcceptedPermissions(agreed: Boolean) {

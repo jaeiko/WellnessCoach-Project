@@ -1,6 +1,7 @@
 package com.samsung.health.mysteps.presentation
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -45,10 +46,10 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     bottomBar = {
                         NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf("기록", "코치", "설정").forEachIndexed { index, title ->
+                            listOf("기록", "코치", "설정", "마음").forEachIndexed { index, title ->
                                 NavigationBarItem(selected = activeTab == index,
-                                    onClick = { tab = index; if (index == 1) viewModel.showChat() else viewModel.hideChat() },
-                                    icon = { Icon(listOf(Icons.Outlined.Dashboard, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Shield)[index], contentDescription = null) },
+                                    onClick = { if (index == 3) openMind() else { tab = index; if (index == 1) viewModel.showChat() else viewModel.hideChat() } },
+                                    icon = { Icon(listOf(Icons.Outlined.Dashboard, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Shield, Icons.Outlined.Book)[index], contentDescription = null) },
                                     label = { Text(title) })
                             }
                         }
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
                                 selectedDate = selectedDate, hasRecords = state.hasRecords, isLoading = state.isLoading,
                                 statusMessage = state.message, isDemo = BuildConfig.WELLNESS_DEMO,
                                 onConnect = { requestHealthPermissions() }, onRefresh = viewModel::readAllHealthData,
-                                onCoach = viewModel::showChat, onPersona = viewModel::setDemoPersona,
+                                onCoach = viewModel::showChat, onJournal = ::openMind, onPersona = viewModel::setDemoPersona,
                             )
                         }
                       }
@@ -73,6 +74,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun openMind() {
+        startActivity(Intent(this, MindActivity::class.java)
+            .putExtra("date", viewModel.selectedDate.value.toString()).putExtra("persona", viewModel.demoPersona))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshPrivacy()
     }
 
     private fun requestHealthPermissions() {

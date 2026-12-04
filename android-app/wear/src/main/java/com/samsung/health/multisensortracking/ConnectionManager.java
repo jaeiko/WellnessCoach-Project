@@ -39,15 +39,17 @@ public class ConnectionManager {
         @Override
         public void onConnectionSuccess() {
             Log.i(TAG, "Connected");
-            connectionObserver.onConnectionResult(R.string.ConnectedToHs);
             if (!isSpO2Available(healthTrackingService)) {
                 Log.i(TAG, "Device does not support SpO2 tracking");
                 connectionObserver.onConnectionResult(R.string.NoSpo2Support);
+                return;
             }
             if (!isHeartRateAvailable(healthTrackingService)) {
                 Log.i(TAG, "Device does not support Heart Rate tracking");
                 connectionObserver.onConnectionResult(R.string.NoHrSupport);
+                return;
             }
+            connectionObserver.onConnectionResult(R.string.ConnectedToHs);
         }
 
         @Override

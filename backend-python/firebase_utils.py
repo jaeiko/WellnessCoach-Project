@@ -112,3 +112,18 @@ def get_conversation_history(db, user_id: str, limit: int = 10, session_id: str 
             continue
         turns.append([f"User: {data.get('user_query', '')}", f"AI: {ai_text}"])
     return [line for turn in reversed(turns) for line in turn]
+
+
+def daily_survey(db, user, day, session, action, reply):
+    from survey import transition
+    ref = db.collection("users").document(user).collection("surveys").document("daily_v1_" + day)
+
+    @firestore.transactional
+    def change(transaction):
+        original = ref.get(transaction=transaction).to_dict() or {}
+        state, notice = transition(original, session, action, reply)
+        if state != original:
+            transaction.set(ref, state)
+        return state, notice
+
+    return change(db.transaction())

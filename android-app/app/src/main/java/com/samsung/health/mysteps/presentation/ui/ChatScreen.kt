@@ -27,9 +27,10 @@ fun ChatScreen(viewModel: MainViewModel) {
     val sending by viewModel.isSending.collectAsStateWithLifecycle()
     val failed by viewModel.failedMessage.collectAsStateWithLifecycle()
     val sharing by viewModel.sharingAllowed.collectAsStateWithLifecycle()
+    var attachRecords by rememberSaveable { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
     val canSend = !sending && (BuildConfig.WELLNESS_DEMO || sharing)
-    fun send() { if (input.isNotBlank() && canSend) { viewModel.sendMessage(input); input = "" } }
+    fun send() { if (input.isNotBlank() && canSend) { viewModel.sendMessage(input, attachRecords); input = "" } }
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
             Text("웰니스 코치", style = MaterialTheme.typography.headlineMedium)
@@ -38,7 +39,7 @@ fun ChatScreen(viewModel: MainViewModel) {
         if (!sharing && !BuildConfig.WELLNESS_DEMO) {
             Card(Modifier.padding(horizontal = 20.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("메시지와 선택 날짜의 건강 기록이 코치 서버·Gemini·Firebase로 전송돼요. 동의한 뒤 대화를 시작할 수 있어요.")
+                    Text("메시지와 선택 날짜의 건강 기록이 코치 서버·설정한 AI 모델·Firebase로 전송돼요. 동의한 뒤 대화를 시작할 수 있어요.")
                     Button(onClick = { viewModel.setSharingAllowed(true) }) { Text("전송에 동의하고 시작") }
                 }
             }
@@ -54,6 +55,10 @@ fun ChatScreen(viewModel: MainViewModel) {
                     }
                 }
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = attachRecords, onCheckedChange = { attachRecords = it })
+            Text("선택한 날짜의 기록으로 질문하기")
         }
         if (failed != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("연결하지 못했어요. 입력한 메시지를 다시 보낼 수 있어요.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

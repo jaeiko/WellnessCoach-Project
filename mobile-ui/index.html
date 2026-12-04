@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>마음 기록</title><link rel="stylesheet" href="wellness.css"><script defer src="wellness.js"></script></head><body>
+<header><strong>WellnessCoach</strong><span id="mode"></span></header>
+<nav aria-label="마음 메뉴"><button data-tab="journal">마음 일기</button><button data-tab="week">주간 회고</button><button data-tab="voice">음성 코치</button><button data-tab="care">전문 상담</button></nav>
+<main>
+<section id="journal">
+<h1>마음 일기</h1><label>기록 날짜<input id="date" type="date"></label>
+<p id="metric"></p><label>그날의 컨디션<select id="energy"><option value="">선택 안 함</option><option>피곤해요</option><option>보통이에요</option><option>가뿐해요</option></select></label>
+<label>나의 기록<textarea id="diary" maxlength="4000" rows="5" placeholder="마음에 남은 일을 적거나 말해주세요."></textarea></label>
+<div class="actions"><button id="recordDiary">말로 남기기</button><button id="draft">AI 초안 만들기</button></div>
+<p class="hint">음성을 기기에서 글로 바꿔요. AI 초안을 선택하면 지금 작성한 글을 서버로 보내요.</p>
+<label>활동 태그 <small>쉼표로 구분</small><input id="tags" maxlength="160" placeholder="산책, 야근, 낮잠"></label>
+<div class="actions"><button class="primary" id="save">이 기기에 저장</button><button id="discard">수정 취소</button><button id="delete">일기 삭제</button></div>
+</section>
+<section id="week" hidden><h1>주간 회고</h1><p id="range"></p><div id="days"></div><p id="pattern"></p><h2>기록으로 코치에게 질문</h2>
+<label>선택한 날짜에 관한 질문<input id="question" maxlength="4000" placeholder="이날 얼마나 걸었어?"></label>
+<div class="actions"><button id="ask">기록과 함께 보내기</button><button id="survey">설문 다시 보기</button><button id="answerSurvey">설문 답변 보내기</button></div><div id="chatAnswers" aria-live="polite"></div>
+<h2>나의 7일 습관 실험</h2><div id="activeHabit"></div><label>실험할 행동<input id="habit" maxlength="80" placeholder="점심 뒤 10분 걷기"></label><div class="actions"><button id="startHabit">오늘부터 시작</button><button id="markHabit">오늘 실천 표시</button><button id="finishHabit">실험 마치기</button></div><div id="pastHabits"></div>
+<button id="health">건강 기록 연결</button></section>
+<section id="voice" hidden><h1>음성 코치</h1><p>AI와 마음을 돌아보는 3분 대화예요. 음성이나 글로 한 번씩 주고받을 수 있어요.</p>
+<label>대화 방식<select id="style"><option value="listen">그냥 들어줘</option><option value="reflect">같이 정리해줘</option></select></label>
+<div id="turns" aria-live="polite"></div><label>내 이야기<textarea id="utterance" rows="2" maxlength="4000"></textarea></label><div class="actions"><button id="recordVoice">말하기</button><button class="primary" id="sendVoice">전송</button><button id="silence">읽기 중지</button></div>
+<p class="hint">전송한 글과 최근 대화가 AI에 전달돼요. 원음은 저장하지 않아요.</p><div class="actions"><button id="toDiary">내 발언으로 일기 쓰기</button><button id="endVoice">대화 끝내기</button></div></section>
+<section id="care" hidden><h1>전문 상담</h1><p>상담사와 가능한 시간을 선택하세요. 예약 10분 전부터 통화에 입장할 수 있어요.</p><button id="loadSlots">내 예약과 가능 시간 보기</button><label>상담사에게 공유할 메모 <small>선택</small><textarea id="note" rows="2" maxlength="1000" placeholder="공유할 문장만 직접 적어주세요."></textarea></label><div id="slots"></div></section>
+<aside><label class="check"><input id="consent" type="checkbox"> 메시지·초안·선택한 상담 메모의 서버 전송 허용</label><p class="hint">일기 저장과 회고는 기기에서 동작해요. 선택한 기능에 필요한 내용만 보내요.</p></aside>
+<output id="status" role="status" aria-live="polite"></output>
+</main></body></html>

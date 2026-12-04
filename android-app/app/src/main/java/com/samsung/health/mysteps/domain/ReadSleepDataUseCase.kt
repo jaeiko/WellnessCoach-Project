@@ -36,7 +36,7 @@ class ReadSleepDataUseCase @Inject constructor(
 
             if (result.dataList.isEmpty()) return null
             val totalMinutes = result.dataList.sumOf { point ->
-                (point.getValue(DataType.SleepType.DURATION) ?: Duration.ZERO).toMinutes()
+                (point.getValue(DataType.SleepType.DURATION) ?: return null).toMinutes()
             }.toInt()
             val sdkSleepSessions = result.dataList.flatMap { it.getValue(DataType.SleepType.SESSIONS) ?: emptyList() }
             val stages = extractStages(sdkSleepSessions)

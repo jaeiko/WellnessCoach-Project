@@ -23,7 +23,7 @@ fun ConnectionsScreen(viewModel: MainViewModel, onConnect: () -> Unit) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("코치에게 기록 보내기", style = MaterialTheme.typography.titleLarge)
-                Text(if (BuildConfig.WELLNESS_DEMO) "데모에서는 메시지와 합성 기록을 설정된 데모 서버로 보내요. Google Gemini와 Firebase는 호출하지 않아요. 컨디션 체크인은 이 기기에만 저장돼요." else "대화를 전송하면 입력한 메시지와 분석에 필요한 선택 날짜의 걸음·수면 기록이 코치 서버, Google Gemini, Firebase로 전송돼요. 컨디션 체크인은 이 기기에만 저장돼요. 자동 백그라운드 업로드는 꺼져 있어요.", style = MaterialTheme.typography.bodyMedium)
+                Text(if (BuildConfig.WELLNESS_DEMO) "데모에서는 메시지와 합성 기록을 설정된 데모 서버로 보내요. Google Gemini와 Firebase는 호출하지 않아요. 컨디션 체크인은 이 기기에만 저장돼요." else "대화를 전송하면 입력한 메시지와 분석에 필요한 선택 날짜의 걸음·수면 기록이 코치 서버, 설정한 AI 모델, Firebase로 전송돼요. 컨디션 체크인은 이 기기에만 저장돼요. 자동 백그라운드 업로드는 꺼져 있어요.", style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("대화와 분석 기록 전송 허용", Modifier.weight(1f))
                     Switch(checked = sharing, onCheckedChange = viewModel::setSharingAllowed, enabled = !BuildConfig.WELLNESS_DEMO, modifier = Modifier.semantics { contentDescription = "대화와 분석 기록 전송 허용" })

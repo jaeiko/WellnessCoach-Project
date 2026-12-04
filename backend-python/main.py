@@ -13,9 +13,7 @@ if os.getenv("GOOGLE_AI_API_KEY") and not os.getenv("GOOGLE_API_KEY"):
     os.environ["GOOGLE_API_KEY"] = os.environ["GOOGLE_AI_API_KEY"]
 
 from firebase_utils import initialize_firebase, save_conversation_turn, get_conversation_history, get_user_status, update_user_status
-from google.genai import types
-from google.adk.sessions import InMemorySessionService
-from google.adk.runners import Runner
+from ai_runtime import run_turn
 from multi_tool_agent.tools import HEALTH_CONTEXT
 
 
@@ -26,10 +24,14 @@ def _load_prompt_for_status(status: str) -> str:
 
 class ConversationManager:
     def __init__(self, agent):
-        if not os.getenv("GOOGLE_API_KEY"):
+        if os.getenv("WELLNESS_MODEL_PROVIDER", "gemini") == "gemini" and not os.getenv("GOOGLE_API_KEY"):
             raise ValueError("GOOGLE_API_KEY is required in live mode")
         self.agent = agent
         self.db = initialize_firebase()
+
+    def survey(self, user, day, session, action, reply):
+        from firebase_utils import daily_survey
+        return daily_survey(self.db, user, day, session, action, reply)
 
     async def initialize(self):
         pass
@@ -41,9 +43,6 @@ class ConversationManager:
         update_user_status(self.db, user_id, status)
 
     async def send_message_for_api(self, query, health_data, user_id, session_id):
-        service = InMemorySessionService()
-        await service.create_session(app_name="wellness_coach_app", user_id=user_id, session_id=session_id)
-        runner = Runner(agent=self.agent, app_name="wellness_coach_app", session_service=service)
         status = await asyncio.to_thread(self.get_status, user_id)
         history = await asyncio.to_thread(get_conversation_history, self.db, user_id, 10, session_id)
         prompt = _load_prompt_for_status(status)
@@ -56,17 +55,10 @@ class ConversationManager:
         for key, value in replacements.items():
             prompt = prompt.replace(f"(({key}))", value)
         now = datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
-        content = types.Content(role="user", parts=[types.Part(text=f"{prompt}\n현재 시각: {now}\n선택 날짜: {(health_data or {}).get('date', '미제공')}\nLatest User Query: {query}")])
+        text = f"{prompt}\n현재 시각: {now}\n선택 날짜: {(health_data or {}).get('date', '미제공')}\nLatest User Query: {query}"
         token = HEALTH_CONTEXT.set(health_data or {})
         try:
-            answer = None
-            async for event in runner.run_async(user_id=user_id, session_id=session_id, new_message=content):
-                if event.is_final_response() and event.content and event.content.parts:
-                    answer = "".join(part.text or "" for part in event.content.parts)
-                    if answer.strip():
-                        break
-            if not answer:
-                raise ValueError("Model returned no text")
+            answer = await run_turn(self.agent, text, user_id, session_id)
             # Validate before persistence; the API alone owns status transitions.
             from server import parse_response
             parse_response(answer)

@@ -38,3 +38,13 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - run: bash ./gradlew -PwellnessDemo=true :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug
         working-directory: android-app
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iPhone simulator app
+        run: xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/WellnessBuild" CODE_SIGNING_ALLOWED=NO build
+      - name: Check bundled diary and entitlements
+        run: |
+          test -f "$RUNNER_TEMP/WellnessBuild/Build/Products/Debug-iphonesimulator/WellnessCoach.app/mobile-ui/index.html"
+          plutil -lint ios-app/WellnessCoach/WellnessCoach.entitlements

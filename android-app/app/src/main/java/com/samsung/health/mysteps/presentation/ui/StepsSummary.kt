@@ -13,7 +13,11 @@ import com.samsung.health.mysteps.domain.stepProgress
 import java.util.Locale
 
 @Composable
-fun StepsFromTodayCard(stepCount: Long, stepGoal: Int) {
+fun StepsFromTodayCard(stepCount: Long?, stepGoal: Int) {
+    if (stepCount == null) {
+        MetricEmpty("하루 걸음", "걸음 미기록", "이 날짜의 걸음 측정값이 없어요.")
+        return
+    }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Outlined.DirectionsWalk, null); Text("하루 걸음", style = MaterialTheme.typography.titleMedium) }

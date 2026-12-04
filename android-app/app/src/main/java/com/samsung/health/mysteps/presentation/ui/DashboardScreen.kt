@@ -24,6 +24,7 @@ fun DashboardScreen(
     selectedDate: LocalDate = LocalDate.now(), hasRecords: Boolean = true,
     isLoading: Boolean = false, statusMessage: String? = null, isDemo: Boolean = false,
     onConnect: () -> Unit = {}, onRefresh: () -> Unit = {}, onCoach: () -> Unit = {},
+    onJournal: () -> Unit = {},
     onPersona: (String) -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -88,7 +89,7 @@ fun DashboardScreen(
                 } else MetricEmpty("심박수", "아직 연결되지 않았어요", "심박수 수집은 현재 지원되지 않아요. 건강 상태를 추정하지 않아요.")
             }
         }
-        item { DailyCheckIn(selectedDate) }
+        item { DailyCheckIn(selectedDate); OutlinedButton(onClick = onJournal) { Text("이 날짜의 마음 일기 쓰기") } }
         item {
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(24.dp), onClick = onCoach) {
                 Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
