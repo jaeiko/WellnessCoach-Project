@@ -167,6 +167,7 @@ public class MainActivity extends Activity {
 
             if (stringResourceId != R.string.ConnectedToHs) {
                 finish();
+                return;
             }
 
             connected = true;
@@ -210,11 +211,8 @@ public class MainActivity extends Activity {
         butStart = binding.butStart;
         measurementProgress = binding.progressBar;
         adjustProgressBar(measurementProgress);
-        createConnectionManager();
-
-        if (!isPermissionGranted()) {
-            requestPermissions();
-        }
+        if (isPermissionGranted()) createConnectionManager();
+        else requestPermissions();
     }
 
     @Override

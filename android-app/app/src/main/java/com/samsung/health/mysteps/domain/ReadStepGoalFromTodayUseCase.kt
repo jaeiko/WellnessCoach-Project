@@ -29,14 +29,13 @@ class ReadStepGoalFromTodayUseCase @Inject constructor(
     private val healthDataStore: HealthDataStore
 ) {
     @Throws(HealthDataException::class)
-    suspend operator fun invoke(): Int {
-        return readLastStepGoal()
+    suspend operator fun invoke(startDate: LocalDate): Int {
+        return readLastStepGoal(startDate)
     }
 
     @Throws(HealthDataException::class)
-    private suspend fun readLastStepGoal(): Int {
-        val startDate = LocalDate.now()
-        val endDate = LocalDate.now().plusDays(1)
+    private suspend fun readLastStepGoal(startDate: LocalDate): Int {
+        val endDate = startDate.plusDays(1)
         Log.i(TAG, "StartDate: $startDate; EndDate: $endDate")
         val readRequest = DataType.StepsGoalType.LAST
             .requestBuilder

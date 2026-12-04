@@ -68,3 +68,8 @@ token.json
 /test-results/
 .pytest_cache/
 /android-app/.kotlin/
+
+!/firebase/firebase.json
+!/firebase/firestore.indexes.json
+/firebase/*-debug.log
+/firebase/.firebase/

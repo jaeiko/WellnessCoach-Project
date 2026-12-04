@@ -2,8 +2,11 @@ package com.samsung.health.mysteps.data
 
 import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.samsung.health.mysteps.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 import javax.inject.Inject
@@ -12,17 +15,57 @@ import javax.inject.Singleton
 @Singleton
 class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
     private val preferences = context.getSharedPreferences("wellness_privacy", Context.MODE_PRIVATE)
-    var sharingAllowed: Boolean
-        get() = preferences.getBoolean("sharing_allowed", false)
-        set(value) { preferences.edit().putBoolean("sharing_allowed", value).apply() }
-    private val demoId = "demo_${UUID.randomUUID()}"
+    private val lock = Mutex()
 
-    suspend fun credentials(): Pair<String, String?> {
-        if (BuildConfig.WELLNESS_DEMO) return demoId to null
+    init {
+        val installation = java.io.File(context.noBackupFilesDir, "local-consent-v1")
+        if (!installation.exists()) {
+            preferences.edit().remove("sharing_allowed").commit()
+            installation.createNewFile()
+        }
+    }
+
+    val consentVersion: String?
+        get() = preferences.getString("consent_version", null)
+
+    fun acceptDisclosure(version: String) {
+        require(version.isNotBlank())
+        preferences.edit().putString("consent_version", version).putBoolean("sharing_allowed", true).apply()
+    }
+
+    var sharingAllowed: Boolean
+        get() = preferences.getBoolean("sharing_allowed", false) && (BuildConfig.WELLNESS_DEMO || consentVersion != null)
+        set(value) { preferences.edit().putBoolean("sharing_allowed", value).apply() }
+
+    suspend fun credentials(): Pair<String, String?> = lock.withLock {
+        if (BuildConfig.WELLNESS_DEMO) {
+            val id = preferences.getString("demo_uid", null) ?: "demo_${UUID.randomUUID()}".also {
+                preferences.edit().putString("demo_uid", it).apply()
+            }
+            return@withLock id to null
+        }
         check(sharingAllowed)
         val auth = FirebaseAuth.getInstance()
         val user = auth.currentUser ?: auth.signInAnonymously().await().user ?: error("Authentication failed")
         val token = user.getIdToken(false).await().token ?: error("Token unavailable")
-        return user.uid to "Bearer $token"
+        user.uid to "Bearer $token"
+    }
+
+    suspend fun eraseAccount(send: suspend (String, String?) -> Unit) = lock.withLock {
+        if (BuildConfig.WELLNESS_DEMO) {
+            preferences.getString("demo_uid", null)?.let { send(it, null) }
+        } else {
+            val auth = FirebaseAuth.getInstance()
+            auth.currentUser?.let { user ->
+                try {
+                    val token = user.getIdToken(false).await().token ?: error("Token unavailable")
+                    send(user.uid, "Bearer $token")
+                } catch (e: FirebaseAuthInvalidUserException) {
+                    if (e.errorCode != "ERROR_USER_NOT_FOUND") throw e
+                }
+            }
+            auth.signOut()
+        }
+        check(preferences.edit().clear().commit())
     }
 }

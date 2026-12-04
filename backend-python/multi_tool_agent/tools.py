@@ -14,31 +14,14 @@ from googleapiclient.discovery import build
 from firebase_utils import initialize_firebase, get_user_profile
 from googleapiclient.errors import HttpError
 from typing import Optional
-from google.generativeai.caching import CachedContent
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from firebase_admin import firestore
 import dateparser
 from typing import Optional
 
 # 구글 캘린더 API가 허용할 권한 범위
 SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
-
-KNOWLEDGE_CACHE = None
-
-
-def _initialize_cache_if_needed():
-    """
-    캐시가 아직 로드되지 않은 경우에만 한 번만 로드하는 내부 함수입니다.
-    """
-    global KNOWLEDGE_CACHE
-    if KNOWLEDGE_CACHE is None:
-        CACHE_NAME = os.getenv("GEMINI_CACHE_NAME")
-        if not CACHE_NAME:
-            raise ValueError("GEMINI_CACHE_NAME이 .env 파일에 설정되지 않았습니다.")
-        print(f"'{CACHE_NAME}' 캐시를 처음으로 로드합니다...")
-        KNOWLEDGE_CACHE = CachedContent.get(name=CACHE_NAME)
-        print("✅ 캐시 로드 완료!")
-
 
 HEALTH_CONTEXT: ContextVar[dict] = ContextVar("health_context", default={})
 
@@ -54,7 +37,6 @@ def Youtube(query: str) -> str:
     """
     주어진 검색어로 유튜브에서 관련성 높은 영상 1개를 검색하여 링크를 반환합니다.
     """
-    print(f"TOOL CALLED: Youtube(query='{query}')")
     api_key = os.getenv("YOUTUBE_API_KEY")
     if not api_key:
         return "YouTube API 키가 설정되지 않았습니다."
@@ -84,7 +66,7 @@ def Youtube(query: str) -> str:
         return f"'{query}' 관련 영상: '{video_title}'\n링크: https://www.youtube.com/watch?v={video_id}"
 
     except Exception as e:
-        return f"유튜브 검색 중 오류가 발생했습니다: {e}"
+        return "유튜브 검색 중 오류가 발생했습니다."
 
 
 def convert_natural_time_to_iso(time_expression: str) -> str:
@@ -227,7 +209,6 @@ def get_weather(location: str) -> str:
     """
     주어진 위치의 현재 날씨 정보를 가져옵니다.
     """
-    print(f"TOOL CALLED: get_weather(location='{location}')")
     api_key = os.getenv("OPENWEATHER_API_KEY")
     if not api_key:
         return "OpenWeatherMap API 키가 설정되지 않았습니다."
@@ -247,14 +228,13 @@ def get_weather(location: str) -> str:
         return f"현재 {location}의 날씨는 '{description}'이며, 온도는 {temp}°C, 체감 온도는 {feels_like}°C 입니다."
 
     except Exception as e:
-        return f"{location}의 날씨 정보를 가져오는 데 실패했습니다: {e}"
+        return "날씨 정보를 가져오는 데 실패했습니다."
 
 
 def search_naver_news(query: str) -> str:
     """
     Use the Naver News API to retrieve and summarize three recent news articles for a given query.
     """
-    print(f"TOOL CALLED: search_naver_news(query='{query}')")
 
     client_id = os.getenv("NAVER_DEV_CLIENT_ID")
     client_secret = os.getenv("NAVER_DEV_CLIENT_SECRET")
@@ -296,7 +276,7 @@ def search_naver_news(query: str) -> str:
         return f"'{query}'에 대한 최신 뉴스 검색 결과입니다:\n\n" + "\n\n".join(results)
 
     except Exception as e:
-        return f"Naver 뉴스 검색 중 오류가 발생했습니다: {e}"
+        return "Naver 뉴스 검색 중 오류가 발생했습니다."
 
 
 def find_nearby_places(query: str) -> str:
@@ -305,7 +285,6 @@ def find_nearby_places(query: str) -> str:
     Use Naver Developers 'search' API.
     CRITICAL: For accurate results, the 'query' MUST contain a specific location name like a district ('-gu'), neighborhood ('-dong'), or subway station. If the user's request is vague like 'a park nearby', you MUST ask for a more specific location BEFORE using this tool.
     """
-    print(f"TOOL CALLED: find_nearby_places(query='{query}')")
 
     # .env 파일에서 Naver Developers API 키를 불러옵니다.
     client_id = os.getenv("NAVER_DEV_CLIENT_ID")
@@ -345,13 +324,8 @@ def find_nearby_places(query: str) -> str:
 
         return f"'{query}'에 대한 주변 장소 검색 결과입니다:\n" + "\n".join(results)
 
-    except requests.exceptions.HTTPError as http_err:
-        print(
-            f"--- NAVER API HTTP ERROR --- \n{http_err}\nResponse: {response.text}\n-----------------------")
-        return f"장소 검색 중 서버 오류가 발생했습니다 (코드: {response.status_code}). API 키와 사용 권한을 다시 확인해주세요."
-    except Exception as e:
-        print(f"--- UNKNOWN ERROR --- \n{e}\n---------------------")
-        return f"주변 장소 검색 중 알 수 없는 오류가 발생했습니다: {e}"
+    except requests.RequestException:
+        return "장소 검색 서비스에 연결하지 못했습니다."
 
 
 def ask_knowledge_base(question: str) -> str:
@@ -359,17 +333,14 @@ def ask_knowledge_base(question: str) -> str:
     PDF 문서들이 캐싱된 지식 베이스에 특정 질문을 하여 답변을 얻습니다.
     분석 중 과학적 근거를 찾을 때 사용합니다.
     """
-    print(f"TOOL CALLED: ask_knowledge_base(question='{question}')")
+    name = os.getenv("GEMINI_CACHE_NAME")
+    if not name:
+        return "지식 캐시가 설정되지 않았습니다."
     try:
-        # 함수가 호출될 때 캐시가 로드되었는지 확인하고, 안됐으면 로드합니다.
-        _initialize_cache_if_needed()
-
-        # 캐시를 사용하여 모델을 초기화합니다.
-        model = genai.GenerativeModel.from_cached_content(
-            cached_content=KNOWLEDGE_CACHE)
-
-        response = model.generate_content(question)
-
-        return response.text
-    except Exception as e:
-        return f"지식 베이스 조회 중 오류가 발생했습니다: {e}"
+        with genai.Client() as client:
+            answer = client.models.generate_content(
+                model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), contents=question,
+                config=types.GenerateContentConfig(cached_content=name))
+            return answer.text or "지식 캐시에 응답이 없습니다."
+    except Exception:
+        return "지식 캐시를 조회하지 못했습니다."

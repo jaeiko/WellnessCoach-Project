@@ -1,8 +1,6 @@
 plugins {
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.parcelize)
     alias(libs.plugins.ksp)
     alias(libs.plugins.compose.compiler)
     id("com.google.gms.google-services")
@@ -10,8 +8,10 @@ plugins {
 
 android {
     namespace = "com.samsung.health.mysteps"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         minSdk = 30
@@ -41,14 +41,11 @@ android {
         }
     }
 
+    sourceSets["main"].assets.srcDir("../../mobile-ui")
+
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 
-    kotlin {
-        jvmToolchain {
-            languageVersion.set(JavaLanguageVersion.of(17))
-        }
-    }
 
     packaging {
         resources {
@@ -58,15 +55,14 @@ android {
 }
 
 dependencies {
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
     implementation(libs.core.ktx)
+    implementation(libs.parcelize.runtime)
 
     implementation(files("libs/samsung-health-data-api-1.0.0.aar"))
 
-    implementation(platform("com.google.firebase:firebase-bom:33.1.0"))
-    implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
-    implementation("com.google.firebase:firebase-firestore-ktx")
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
     //compose
     val composeBom = platform(libs.compose.bom)
@@ -80,11 +76,11 @@ dependencies {
     implementation(libs.material3)
     implementation(libs.activity.compose)
     //tests
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation(libs.mockk)
     testImplementation(libs.junit)
     testImplementation(libs.slf4j)
-    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation(libs.junit.ktx)
     androidTestImplementation(libs.ui.test.junit4)
 
@@ -93,14 +89,14 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
 
     // WorkManager 라이브러리
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("androidx.hilt:hilt-work:1.2.0")
-    ksp("androidx.hilt:hilt-compiler:1.2.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("androidx.hilt:hilt-work:1.4.0")
+    ksp("androidx.hilt:hilt-compiler:1.4.0")
 
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
+    implementation("com.squareup.retrofit2:converter-gson:3.0.0")
 
-    implementation("androidx.compose.material:material-icons-extended:1.6.8")
+    implementation("androidx.compose.material:material-icons-extended")
 
     implementation(libs.gson)
     //hilt

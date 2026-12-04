@@ -23,7 +23,7 @@ data class GroupedData(
 )
 
 data class StepData(
-    val count: Long,
+    val count: Long?,
     var goal: Int,
     val hourly: ArrayList<GroupedData>
 )

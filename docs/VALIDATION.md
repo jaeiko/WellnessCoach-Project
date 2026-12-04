@@ -1,5 +1,30 @@
 # 개선 및 검증 기록
 
+## 2026년 12월 4일 상용 구성 검증
+
+- Python 3.15.2에서 백엔드 테스트 36개를 실행했다. Auth·Firestore 에뮬레이터에서 익명 계정을 발급하고 두 서버가 같은 상담 시간을 동시에 예약하면 한 요청만 확정되는지 확인했다. 계정 삭제 후 대화·설문·예약·Auth 사용자 제거, 다른 사용자 데이터 보존, 삭제 실패 후 복구, 기존 SQLite 예약의 반복 이전도 확인했다.
+- 모델 공급자 변경 시 이전 동의로 보낸 요청이 모델 실행 전에 중단되는지, 선택형 Gemini 캐시 설정을 켜고 끌 수 있는지 확인했다. LiteLLM 경로는 실제 어댑터와 로컬 HTTP 서버를 연결했다.
+- Android JVM 테스트 11개와 Android·Wear의 데모 및 출시 모드 빌드를 통과했다. 출시 빌드의 검사에서 WorkManager 기본 초기화와 앱에서 제공하는 초기화가 겹치는 문제를 찾아 수정했다. 서버 컨테이너는 제한된 파일 권한으로 빌드한 뒤 일반 사용자 권한으로 기동해 상태·처리 제공자·데모 대화 응답을 확인했다.
+- GitHub Actions에서 서버 의존성 검사와 Docker 기동, Android·Wear 빌드, Xcode의 서명 전 기기용 Release 빌드와 iPhone 시뮬레이터 테스트를 실행한다. 시뮬레이터에서는 주간 회고 7일 표시와 계정 삭제의 취소·재확인을 점검한다.
+- 상용 Firebase 프로젝트의 권한·TTL 배포, 실제 AI의 응답 품질·비용, 한국어 마이크·건강 센서, 제휴 상담 통화와 App Store 서명은 운영 환경에서 확인해야 한다. [운영 구성 및 배포](COMMERCIAL.md)
+
+## 같은 날의 기능별 선행 검증
+
+- 백엔드 테스트 30개를 통과했다. 같은 날짜의 설문 건너뛰기·재열기·수정, 날짜와 계정 분리, 중복 예약 차단과 상담사별 메모 접근, LiteLLM과 로컬 모델 호환 서버 간의 실제 HTTP 요청을 포함한다.
+- Android JVM 테스트 11개와 Android 11 에뮬레이터의 UI 테스트 6개를 통과했다. 1080×1920 화면에서 일기 저장·화면 재생성·주간 회고·삭제, 텍스트로 보낸 음성 코치 요청·일기 초안·연습 예약·입장 안내·취소까지 확인했다. 마이크 인식과 실제 상담 통화는 이 테스트의 범위 밖이다.
+- iPhone 시뮬레이터용 Xcode 빌드와 시뮬레이터 UI 테스트를 GitHub Actions macOS에서 실행한다. 테스트는 앱의 마음 일기를 열고 주간 회고로 이동해 합성 기록이 7개인지 확인한다.
+- 날짜별 재시도가 처음 선택한 날과 수치를 보존하도록 수정했다. 기기 백업에서 일기·동의를 제외하고 Android의 이전 동의는 업데이트 뒤 다시 받는다.
+- 실제 Firestore·Firebase 로그인, 상용 AI 품질·비용, 한국어 마이크와 실제 HealthKit·Samsung Health·Galaxy Watch 데이터, 제휴 상담사 통화, Apple 기기 서명과 TestFlight 배포는 별도 실연동 항목이다.
+
+선택형 모델 어댑터까지 실행하려면 `requirements-litellm.txt`를 설치한다. Android UI의 서버 연동 테스트는 로컬 8000번 포트에 데모 서버를 실행한 뒤 아래 명령으로 포함한다.
+
+```bash
+cd android-app
+bash ./gradlew -PwellnessDemo=true -Pandroid.testInstrumentationRunnerArguments.wellnessDemoServer=true :app:connectedDebugAndroidTest
+```
+
+## 2026년 11월 기준 검증 이력
+
 검증일: 2026-11-03 (Asia/Seoul). 변경 기준: 원격 main `d0841513006adbdba99f52662dbc77282b3f4d5c`.
 
 ## 검증 범위

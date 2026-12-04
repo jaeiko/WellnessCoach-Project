@@ -33,7 +33,7 @@ class ReadStepDataUseCase @Inject constructor(
     suspend operator fun invoke(date: LocalDate): StepData {
         val startTime = date.atStartOfDay()
         val endTime = startTime.plusDays(1).minusNanos(1)
-        val stepGoal = readStepGoalFromTodayUseCase()
+        val stepGoal = readStepGoalFromTodayUseCase(date)
         val stepCount = readStepsFromATimeRangeUseCase(startTime, endTime)
         val stepsByHour = readHourlyStepsByTimeRangeUseCase(startTime, endTime)
 

@@ -24,7 +24,8 @@ class PersonaUiTest {
     @Test fun missingSleepIsNotZeroHours() {
         compose.onNodeWithText("시나리오: 일반 기록").performClick()
         compose.onNodeWithText("수면 미기록").performClick()
-        compose.onNodeWithText("아직 기록이 없어요").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("아직 기록이 없어요"))
+        compose.onNodeWithText("아직 기록이 없어요").assertIsDisplayed()
         compose.onNodeWithText("0시간 0분").assertDoesNotExist()
     }
     @Test fun coachHasLabeledInputAndPrivacyTab() {

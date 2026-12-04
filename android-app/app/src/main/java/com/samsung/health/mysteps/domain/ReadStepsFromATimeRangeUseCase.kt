@@ -30,7 +30,7 @@ class ReadStepsFromATimeRangeUseCase @Inject constructor(
     private val healthDataStore: HealthDataStore
 ) {
     @Throws(HealthDataException::class)
-    suspend operator fun invoke(startDateTime: LocalDateTime, endDateTime: LocalDateTime): Long {
+    suspend operator fun invoke(startDateTime: LocalDateTime, endDateTime: LocalDateTime): Long? {
         Log.i(TAG, "invoke()")
         return readSteps(startDateTime, endDateTime)
     }
@@ -39,14 +39,10 @@ class ReadStepsFromATimeRangeUseCase @Inject constructor(
     private suspend fun readSteps(
         startTime: LocalDateTime,
         endTime: LocalDateTime
-    ): Long {
+    ): Long? {
         val aggregateRequest = getAggregateRequestBuilder(startTime, endTime)
         val result = healthDataStore.aggregateData(aggregateRequest)
-        var stepCount = 0L
-        result.dataList.forEach { aggregatedData ->
-            aggregatedData.value?.let { stepCount = it }
-        }
-        return stepCount
+        return result.dataList.mapNotNull { it.value }.lastOrNull()
     }
 
     @Throws(HealthDataException::class)

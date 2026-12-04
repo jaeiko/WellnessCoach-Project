@@ -70,6 +70,7 @@ fun Main(
     val state = remember {
         object : PullToRefreshState {
             private val anim = Animatable(0f, Float.VectorConverter)
+            override val isAnimating get() = anim.isRunning
             override val distanceFraction
                 get() = anim.value
 

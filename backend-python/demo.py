@@ -1,10 +1,27 @@
 """Deterministic preview, no model calls, credentials, or real health claims."""
 import json
+from threading import Lock
+from survey import transition
 
 
 class DemoConversationManager:
     def __init__(self):
         self.statuses = {}
+        self.surveys = {}
+        self.lock = Lock()
+
+    def survey(self, user, day, session, action, reply):
+        key = (user, day)
+        with self.lock:
+            state, notice = transition(self.surveys.get(key), session, action, reply)
+            if state:
+                self.surveys[key] = state
+            return state, notice
+
+    def erase_user(self, uid):
+        with self.lock:
+            self.statuses.pop(uid, None)
+            self.surveys = {key: state for key, state in self.surveys.items() if key[0] != uid}
 
     async def initialize(self):
         pass

@@ -2,41 +2,88 @@
 
 import firebase_admin
 from firebase_admin import credentials, firestore
-from datetime import datetime
-import json
+from datetime import datetime, timedelta, timezone
 import os
-from google.cloud.firestore_v1.base_query import FieldFilter
+from fastapi import HTTPException
+
+
+from threading import Lock
+from firebase_admin import auth
+
+_app_lock = Lock()
+
+
+def firebase_app():
+    with _app_lock:
+        try:
+            return firebase_admin.get_app()
+        except ValueError:
+            path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+            credential = credentials.Certificate(path) if path else credentials.ApplicationDefault()
+            return firebase_admin.initialize_app(credential)
 
 
 def initialize_firebase():
-    """
-    Firebase 앱을 초기화하고 Firestore 클라이언트를 반환합니다.
-    이미 초기화된 경우, 기존 앱을 사용합니다.
-    """
-    try:
-        # 앱이 이미 초기화되었는지 확인
-        firebase_admin.get_app()
-    except ValueError:
-        # 초기화되지 않았다면, 서비스 계정 키를 사용하여 초기화
-        key_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-        cred = credentials.Certificate(key_path) if key_path else credentials.ApplicationDefault()
-        firebase_admin.initialize_app(cred)
+    return firestore.client(firebase_app())
 
-    return firestore.client()
+
+def verify_user_token(token):
+    return auth.verify_id_token(token, app=firebase_app(), check_revoked=True)
+
+
+def verify_deletion_token(token):
+    identity = auth.verify_id_token(token, app=firebase_app())
+    marker = initialize_firebase().collection("accountDeletions").document(identity["uid"])
+    return identity if marker.get().exists else verify_user_token(token)
+
+
+def require_active_account(db, uid, transaction=None):
+    marker = db.collection("accountDeletions").document(uid)
+    if marker.get(transaction=transaction).exists:
+        raise HTTPException(410, "삭제 중이거나 이미 삭제한 계정이에요.")
+
+
+def history_expiry():
+    return datetime.now(timezone.utc) + timedelta(days=30)
+
+
+def set_user_data(db, uid, ref, data, *, merge=False):
+    @firestore.transactional
+    def write(transaction):
+        require_active_account(db, uid, transaction)
+        transaction.set(ref, data, merge=merge)
+
+    write(db.transaction())
+
+
+def erase_account(db, uid, bookings):
+    # A committed marker prevents in-flight chat, survey and booking transactions
+    # from writing data back after erasure. Pending markers never expire.
+    marker = db.collection("accountDeletions").document(uid)
+    marker.set({"state": "pending", "requestedAt": firestore.SERVER_TIMESTAMP})
+    bookings.erase_user(uid)
+    from booking_store import FirestoreBookings
+    if not isinstance(bookings, FirestoreBookings):
+        FirestoreBookings().erase_user(uid)
+    user = db.collection("users").document(uid)
+    for collection in user.collections():
+        # Recursive collection queries include messages under missing session parents.
+        while docs := list(collection.recursive().select([]).limit(250).stream()):
+            batch = db.batch()
+            for doc in docs:
+                batch.delete(doc.reference)
+            batch.commit()
+    user.delete()
+    try:
+        auth.delete_user(uid, app=firebase_app())
+    except auth.UserNotFoundError:
+        pass
+    marker.set({"state": "complete", "expiresAt": datetime.now(timezone.utc) + timedelta(days=1)})
 
 
 def save_analysis_json(db, user_id: str, session_id: str, analysis_data: dict):
-    """
-    구조화된 JSON 분석 결과를 Firestore에 저장합니다.
-    """
-    # 문서 ID를 타임스탬프로 하여 시간순 정렬이 용이하게 함
-    doc_id = datetime.now().strftime("%Y-%m-%d_%H:%M:%S")
-    doc_ref = db.collection('users').document(
-        user_id).collection('analysis_history').document(doc_id)
-
-    analysis_data['timestamp'] = firestore.SERVER_TIMESTAMP
-    doc_ref.set(analysis_data)
-    print(f"✅ Firestore에 분석 결과 저장 완료: {user_id}/{doc_id}")
+    ref = db.collection("users").document(user_id).collection("analysis_history").document()
+    set_user_data(db, user_id, ref, {**analysis_data, "timestamp": firestore.SERVER_TIMESTAMP, "expiresAt": history_expiry()})
 
 
 def get_user_status(db, user_id: str) -> str:
@@ -60,8 +107,7 @@ def update_user_status(db, user_id: str, new_status: str):
     """
     doc_ref = db.collection('users').document(user_id)
     # set 메서드에 merge=True를 사용하여 다른 필드는 유지하고 status 필드만 추가/수정
-    doc_ref.set({'status': new_status}, merge=True)
-    print(f"✅ 사용자 '{user_id}'의 상태를 '{new_status}'(으)로 업데이트했습니다.")
+    set_user_data(db, user_id, doc_ref, {'status': new_status}, merge=True)
 
 
 def get_user_profile(db, user_id: str) -> dict | None:
@@ -81,17 +127,16 @@ def save_conversation_turn(db, user_id: str, session_id: str, user_query: str, a
     """
     한 턴의 대화(사용자 질문 + AI 답변)를 Firestore에 저장합니다.
     """
-    timestamp_doc_id = datetime.now().strftime("%Y-%m-%d_%H:%M:%S.%f")
     doc_ref = db.collection('users').document(user_id).collection('sessions').document(
-        session_id).collection('conversation_history').document(timestamp_doc_id)
+        session_id).collection('conversation_history').document()
     turn_data = {
         'user_id': user_id,
         'user_query': user_query,
         'ai_response': ai_response,
-        'timestamp': firestore.SERVER_TIMESTAMP
+        'timestamp': firestore.SERVER_TIMESTAMP,
+        'expiresAt': history_expiry(),
     }
-    doc_ref.set(turn_data)
-    print(f"💬 Firestore에 대화 저장 완료: {user_id}/{session_id}/{timestamp_doc_id}")
+    set_user_data(db, user_id, doc_ref, turn_data)
 
 
 def get_conversation_history(db, user_id: str, limit: int = 10, session_id: str | None = None) -> list:
@@ -112,3 +157,19 @@ def get_conversation_history(db, user_id: str, limit: int = 10, session_id: str 
             continue
         turns.append([f"User: {data.get('user_query', '')}", f"AI: {ai_text}"])
     return [line for turn in reversed(turns) for line in turn]
+
+
+def daily_survey(db, user, day, session, action, reply):
+    from survey import transition
+    ref = db.collection("users").document(user).collection("surveys").document("daily_v1_" + day)
+
+    @firestore.transactional
+    def change(transaction):
+        require_active_account(db, user, transaction)
+        original = ref.get(transaction=transaction).to_dict() or {}
+        state, notice = transition(original, session, action, reply)
+        if state != original:
+            transaction.set(ref, {**state, "expiresAt": history_expiry()})
+        return state, notice
+
+    return change(db.transaction())
