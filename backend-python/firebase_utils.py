@@ -1,7 +1,7 @@
 # firebase_utils.py
 
 import firebase_admin
-from firebase_admin import credentials, firestore
+from firebase_admin import firestore
 from datetime import datetime, timedelta, timezone
 import os
 from fastapi import HTTPException
@@ -18,9 +18,9 @@ def firebase_app():
         try:
             return firebase_admin.get_app()
         except ValueError:
-            path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-            credential = credentials.Certificate(path) if path else credentials.ApplicationDefault()
-            return firebase_admin.initialize_app(credential)
+            project = os.getenv("WELLNESS_FIREBASE_PROJECT")
+            # ADC supports attached service accounts, workload identity and key files.
+            return firebase_admin.initialize_app(options={"projectId": project} if project else None)
 
 
 def initialize_firebase():
