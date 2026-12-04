@@ -42,6 +42,7 @@ actor WellnessAPI {
         url.queryItems = [URLQueryItem(name: "key", value: key)]
         var req = URLRequest(url: url.url!)
         req.httpMethod = "POST"
+        req.setValue(Bundle.main.bundleIdentifier, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
         if let refresh {
             var form = URLComponents()
             form.queryItems = [URLQueryItem(name:"grant_type",value:"refresh_token"),URLQueryItem(name:"refresh_token",value:refresh)]

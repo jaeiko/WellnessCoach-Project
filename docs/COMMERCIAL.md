@@ -8,6 +8,12 @@
 
 정산·환불·다기관 계약처럼 여러 테이블을 조인하거나 원장 대사를 자주 해야 한다면 그 영역은 PostgreSQL이 더 알맞다. 그 시점에도 사용자 인증과 원장을 별도로 운영할 수 있다. 국내 이용자가 중심이라면 새 Firestore DB를 만들 때 서울 리전 가용성과 서버와의 거리를 확인한다. DB 위치는 생성 후 변경할 수 없고, AI 공급자의 처리 지역과 보관 조건은 별도로 결정된다. [Firestore 위치](https://firebase.google.com/docs/firestore/locations)
 
+### 사용자가 늘어날 때
+
+현재 일반 대화는 사용자·대화방별 최근 10건을 가져온다. 반면 예약 목록은 제휴 일정 파일을 전부 읽고 유효한 시간대마다 예약 문서를 조회한다. 상담사와 일정이 늘면 날짜·상담사별 조회와 커서 페이지네이션을 먼저 적용한다. 특정 인기 시간대를 예약하는 요청은 계속 한 문서에서 경쟁하므로 실제 리전에서 충돌·지연을 별도로 측정한다. 전체 사용자를 주기적으로 읽는 방식은 안부 알림 한 건을 위해서도 읽기 요금이 늘어난다. 알림을 켠 사용자 중 다음 발송 시각이 된 대상만 처리하고, 사용자·날짜별 발송 키로 중복을 막는 방식을 권한다. [Firestore 확장 설계](https://firebase.google.com/docs/firestore/understand-reads-writes-scale) · [쿼리·인덱스 권장사항](https://firebase.google.com/docs/firestore/best-practices)
+
+예를 들어 일 활성 사용자 10만 명이 하루 문서 20건을 읽고 3건을 쓰면 30일에 읽기 6,000만 건, 쓰기 900만 건이다. 이는 사용량 가정이다. 실제 월 비용에는 리전·에디션별 문서 또는 읽기 단위 요금, 인덱스 조회, TTL 삭제, 저장·전송·백업, 인증 방식과 Identity Platform 사용 여부, 별도의 AI 추론비가 반영된다. 출시 전 실서비스와 같은 리전의 테스트 프로젝트에서 사용자당 읽기·쓰기, 예약 충돌률, 95백분위 응답 시간, AI 요청당 비용을 측정한다. [Firestore 요금](https://firebase.google.com/docs/firestore/pricing) · [인증 방식과 요금](https://firebase.google.com/docs/auth/) · [인증 할당량](https://firebase.google.com/docs/auth/limits)
+
 ## 실행 환경
 
 서버·CI·Docker의 Python은 3.15.2, 에이전트 프레임워크는 Google ADK 2.16.0이다. Firebase Admin Python은 7.8.0으로 업데이트했다. 해당 SDK가 요구하는 HTTPX 0.28.1과 검증한 전이 의존성 버전을 함께 고정했다. [Python 3.15.2](https://www.python.org/downloads/release/python-3152/) · [Firebase Admin 7.8.0](https://pypi.org/project/firebase-admin/7.8.0/) · [ADK 2.16.0](https://github.com/google/adk-python/releases/tag/v2.16.0)
@@ -28,13 +34,15 @@ Android는 Gradle 9.9.3, Android Gradle Plugin 9.5.3, JDK 21, Firebase BoM 35.2.
 
 ## 서버 배포
 
-1. 운영 전용 Firebase 프로젝트에서 Anonymous Authentication과 Firestore를 설정한다. 현재 익명 계정은 기기 변경 후 계정 복구를 제공하지 않는다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
+1. 두 앱의 운영 프로젝트는 `wellnesscoach-agentic-ai`이며 Android 패키지는 `com.samsung.health.mysteps`, iOS 번들은 `com.wellnesscoach.mobile`이다. 운영자가 Firebase 콘솔에서 확인한 데이터베이스는 서울 `asia-northeast3`의 `(default)`이며 Standard 에디션, Firestore Native 모드다. 앱은 Firebase 익명 인증으로 시작한다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
 2. 서버 실행 계정에 필요한 Firestore 읽기·쓰기와 Firebase Auth 사용자 조회·삭제 권한을 부여한다. 관리형 환경에서는 실행 계정의 Application Default Credentials를 사용한다. 파일 방식 키를 쓸 때는 서버의 비공개 경로에 마운트한다.
 3. 서비스 소유자의 개인정보 처리방침 URL을 `WELLNESS_PRIVACY_URL`에 설정한다. 앱의 데이터 처리 안내에서 열 수 있다. LiteLLM을 쓰면 `WELLNESS_AI_PROCESSOR`에 처리 업체의 표시 이름을 설정한다. Gemini와 선택형 지식 캐시 설정 방법은 모델 문서에 있다. 새 모바일 앱은 동의한 제공자가 바뀌면 서버가 기존 동의로 보낸 요청을 반려하고 새 안내를 확인하게 한다. [모델 설정](ADK.md)
-4. Firestore 규칙과 TTL 구성을 프로젝트에 배포한다. 아래 명령은 배포할 Firebase 프로젝트를 명시적으로 선택한다. 최초 TTL 사용 시 해당 프로젝트의 과금 및 권한 조건을 확인한다.
+4. 대상 프로젝트 ID로 익명 인증과 서버 전용 Firestore 규칙을 배포한다. TTL 구성을 적용할 때는 해당 프로젝트의 과금 및 권한 조건을 확인한다. 첫 명령으로 익명 인증과 규칙을 적용할 수 있고 두 번째 명령은 TTL을 포함한 인덱스 구성을 적용한다.
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
+export WELLNESS_FIREBASE_PROJECT="wellnesscoach-agentic-ai"
+npx -y firebase-tools@latest deploy --only auth,firestore:rules --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
+npx -y firebase-tools@latest deploy --only firestore:indexes --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
 ```
 
 5. 서버 이미지를 빌드해 HTTPS를 제공하는 호스팅에 배포한다. 이미지의 기본 모드는 live이고 런타임의 `PORT`를 사용한다. 운영 인증·모델 키·상담 일정 파일은 실행 환경에서 주입한다. 서버 준비 상태는 `/health`, 처리 제공자와 정책 URL은 `/privacy`에서 확인한다.
@@ -44,6 +52,22 @@ docker build -t wellnesscoach backend-python
 # LiteLLM을 사용하는 서버
 docker build --build-arg REQUIREMENTS=requirements-litellm.txt -t wellnesscoach-with-litellm backend-python
 ```
+
+서버와 같은 실행 계정·환경에서 아래 명령으로 대상 프로젝트의 Auth 사용자 조회와 Firestore 문서 읽기 권한을 점검할 수 있다. 매번 임의의 새 식별자를 사용해 두 서비스의 조회 권한을 확인한다. 성공 시 서비스별로 `managed` 또는 `emulator`가 표시된다. 익명 로그인 제공자 활성화 여부와 앱에서 발급한 토큰으로 쓰는 동작은 별도의 실연동 항목이다.
+
+```bash
+cd backend-python
+export WELLNESS_FIREBASE_PROJECT="wellnesscoach-agentic-ai"
+python -m check_firebase --project "$WELLNESS_FIREBASE_PROJECT"
+```
+
+서버를 배포하기 전에도 같은 실행 계정으로 설문 저장을 점검할 수 있다. 아래 명령은 합성 응답 하나를 저장하고, 다른 대화방에서 다시 읽은 뒤 테스트 문서를 삭제한다. AI 모델은 호출하지 않는다.
+
+```bash
+python -m check_firebase --project "$WELLNESS_FIREBASE_PROJECT" --survey-round-trip
+```
+
+Admin SDK는 ADC로 실행 계정, Workload Identity Federation 구성, 기존 서비스 계정 파일을 읽는다. 교차 프로젝트 배포에서는 `WELLNESS_FIREBASE_PROJECT`를 앱의 Firebase 프로젝트에 맞춘다. Android는 `google-services.json`을 사용한다. iPhone의 REST 인증은 등록된 `GoogleService-Info.plist`의 `API_KEY`를 기본값으로 사용하며 빌드 설정 `FIREBASE_API_KEY`로 바꿀 수 있다. [Admin SDK 초기화](https://firebase.google.com/docs/admin/setup)
 
 ## 기존 SQLite 예약이 있는 경우
 

@@ -72,6 +72,59 @@ class FirebaseFlows(unittest.TestCase):
         self.addCleanup(erase_account, self.db, uid, self.bookings)
         return uid, {"Authorization": "Bearer " + result["idToken"]}
 
+    def test_read_only_connection_check_uses_both_emulators(self):
+        from check_firebase import check
+        self.assertEqual(check(PROJECT), {"project": PROJECT, "Auth": "emulator", "Firestore": "emulator"})
+
+    def test_connection_check_removes_its_synthetic_survey(self):
+        from check_firebase import check
+        probe = uuid4()
+        user = self.db.collection("users").document("wellness_check_" + probe.hex)
+        with patch("check_firebase.uuid4", return_value=probe):
+            check(PROJECT, survey_round_trip=True)
+        self.assertEqual(list(user.collection("surveys").stream()), [])
+        self.assertFalse(user.get().exists)
+
+    def test_shift_worker_reuses_yesterdays_survey_across_rooms(self):
+        from util import get_health_questionnaire
+        uid, headers = self.account()
+
+        def chat(day, room, message):
+            result = self.client.post("/chat", headers=headers, json={
+                "userId": uid, "observationDate": day, "sessionId": room, "message": message
+            })
+            self.assertEqual(result.status_code, 200, result.text)
+            return result.json()["chatResponse"]
+
+        with patch("main.run_turn", new=AsyncMock(return_value="기록을 확인했어요.")) as model:
+            self.assertIn(get_health_questionnaire(), chat("2026-12-03", "night", "기록 분석해줘"))
+            chat("2026-12-03", "night", "설문 답변: 야간 근무 뒤 낮에 6시간 잤어요")
+            old_day = chat("2026-12-03", "morning", "기록 분석해줘")
+            self.assertIn("같은 날짜에 남긴 설문 답변", old_day)
+            self.assertNotIn(get_health_questionnaire(), old_day)
+            self.assertIn("낮에 6시간", model.await_args.args[1])
+            self.assertIn(get_health_questionnaire(), chat("2026-12-04", "morning", "기록 분석해줘"))
+        surveys = self.db.collection("users").document(uid).collection("surveys")
+        self.assertIn("낮에 6시간", surveys.document("daily_v1_2026-12-03").get().get("answer"))
+        self.assertNotIn("answer", surveys.document("daily_v1_2026-12-04").get().to_dict())
+
+    def test_eight_clients_compete_and_a_retry_preserves_the_confirmed_note(self):
+        accounts = [self.account() for _ in range(8)]
+
+        def book(account, note):
+            uid, headers = account
+            return self.client.post("/appointments", headers=headers, json={
+                "userId": uid, "action": "book", "slot": self.slot_id, "note": note
+            }).status_code
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(accounts)) as pool:
+            results = list(pool.map(lambda account: book(account, "확인한 메모"), accounts))
+        self.assertEqual(sorted(results), [200] + [409] * 7)
+        winner = accounts[results.index(200)]
+        self.assertEqual(book(winner, "재전송된 편집본"), 200)
+        confirmed = self.bookings.rows([self.slot_id])[self.slot_id]
+        self.assertEqual((confirmed["uid"], confirmed["note"]), (winner[0], "확인한 메모"))
+
     def test_two_instances_compete_for_one_slot_and_only_owner_can_join(self):
         a, b = self.account(), self.account()
 
