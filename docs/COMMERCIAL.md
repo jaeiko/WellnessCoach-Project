@@ -34,13 +34,14 @@ Android는 Gradle 9.9.3, Android Gradle Plugin 9.5.3, JDK 21, Firebase BoM 35.2.
 
 ## 서버 배포
 
-1. 운영 전용 Firebase 프로젝트에서 Anonymous Authentication과 Firestore를 설정한다. 현재 익명 계정은 기기 변경 후 계정 복구를 제공하지 않는다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
+1. 운영 전용 Firebase 프로젝트에 Android 패키지 `com.samsung.health.mysteps`와 iOS 번들 `com.wellnesscoach.mobile`을 등록하고 대상 Firestore 데이터베이스와 리전을 확인한다. `firebase/firebase.json`에는 앱이 사용하는 익명 인증 제공자가 선언돼 있다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
 2. 서버 실행 계정에 필요한 Firestore 읽기·쓰기와 Firebase Auth 사용자 조회·삭제 권한을 부여한다. 관리형 환경에서는 실행 계정의 Application Default Credentials를 사용한다. 파일 방식 키를 쓸 때는 서버의 비공개 경로에 마운트한다.
 3. 서비스 소유자의 개인정보 처리방침 URL을 `WELLNESS_PRIVACY_URL`에 설정한다. 앱의 데이터 처리 안내에서 열 수 있다. LiteLLM을 쓰면 `WELLNESS_AI_PROCESSOR`에 처리 업체의 표시 이름을 설정한다. Gemini와 선택형 지식 캐시 설정 방법은 모델 문서에 있다. 새 모바일 앱은 동의한 제공자가 바뀌면 서버가 기존 동의로 보낸 요청을 반려하고 새 안내를 확인하게 한다. [모델 설정](ADK.md)
-4. Firestore 규칙과 TTL 구성을 프로젝트에 배포한다. 아래 명령은 배포할 Firebase 프로젝트를 명시적으로 선택한다. 최초 TTL 사용 시 해당 프로젝트의 과금 및 권한 조건을 확인한다.
+4. 대상 프로젝트 ID로 익명 인증과 서버 전용 Firestore 규칙을 배포한다. TTL 구성을 적용할 때는 해당 프로젝트의 과금 및 권한 조건을 확인한다. 첫 명령으로 익명 인증과 규칙을 적용할 수 있고 두 번째 명령은 TTL을 포함한 인덱스 구성을 적용한다.
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
+npx -y firebase-tools@latest deploy --only auth,firestore:rules --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
+npx -y firebase-tools@latest deploy --only firestore:indexes --config firebase/firebase.json --project "$WELLNESS_FIREBASE_PROJECT"
 ```
 
 5. 서버 이미지를 빌드해 HTTPS를 제공하는 호스팅에 배포한다. 이미지의 기본 모드는 live이고 런타임의 `PORT`를 사용한다. 운영 인증·모델 키·상담 일정 파일은 실행 환경에서 주입한다. 서버 준비 상태는 `/health`, 처리 제공자와 정책 URL은 `/privacy`에서 확인한다.
