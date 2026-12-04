@@ -13,7 +13,7 @@ import com.samsung.health.mysteps.BuildConfig
 import com.samsung.health.mysteps.presentation.MainViewModel
 
 @Composable
-fun ConnectionsScreen(viewModel: MainViewModel, onConnect: () -> Unit) {
+fun ConnectionsScreen(viewModel: MainViewModel, onConnect: () -> Unit, onPrivacy: () -> Unit) {
     val sharing by viewModel.sharingAllowed.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -28,9 +28,10 @@ fun ConnectionsScreen(viewModel: MainViewModel, onConnect: () -> Unit) {
                     Text("대화와 분석 기록 전송 허용", Modifier.weight(1f))
                     Switch(checked = sharing, onCheckedChange = viewModel::setSharingAllowed, enabled = !BuildConfig.WELLNESS_DEMO, modifier = Modifier.semantics { contentDescription = "대화와 분석 기록 전송 허용" })
                 }
-                Text("동의를 꺼도 이미 전송된 기록은 삭제되지 않아요. 서버 기록의 삭제·보관 정책은 운영 설정이 필요해요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("동의를 꺼도 이미 전송된 기록은 삭제되지 않아요. 계정과 기록 삭제에서 기기 기록과 서버 계정을 함께 지울 수 있어요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        item { TextButton(onClick = onPrivacy) { Text("계정과 기록 삭제") } }
         item { MetricEmpty("지원 범위", "일상 습관을 위한 코치", "의료 진단이나 치료 판단 기능은 제공하지 않아요. 심박수·Wear OS 동기화·캘린더 등록은 현재 코치에서 지원하지 않아요.") }
     }
 }

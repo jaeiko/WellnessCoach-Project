@@ -558,6 +558,17 @@ on("loadSlots", async () => {
   closePreview();
   await slots();
 });
+function showAccountDeletion() {
+  el("erasePanel").hidden = false;
+  el("cancelErasure").focus();
+}
+on("accountSettings", showAccountDeletion);
+on("cancelErasure", () => { el("erasePanel").hidden = true; });
+on("confirmErasure", async () => {
+  status("계정과 기록을 삭제하고 있어요.");
+  await native("eraseAccount");
+});
+
 async function init() {
   const data = await native("bootstrap");
   demo = data.demo;
@@ -569,5 +580,6 @@ async function init() {
   el("date").max = iso(today);
   loadEntry();
   await show("journal");
+  if (data.privacy) showAccountDeletion();
 }
 init().catch((e) => status(e.message));

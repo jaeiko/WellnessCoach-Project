@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!requirements*.txt
+!constraints.txt
+!*.py
+!multi_tool_agent/
+multi_tool_agent/*
+!multi_tool_agent/*.py
+!prompts/
+!prompts/*.txt

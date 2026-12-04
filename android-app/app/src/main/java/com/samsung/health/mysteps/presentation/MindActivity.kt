@@ -24,10 +24,10 @@ import com.samsung.health.mysteps.data.UserIdentity
 import com.samsung.health.mysteps.domain.*
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -53,6 +53,7 @@ class MindActivity : ComponentActivity() {
     private var recording: CompletableDeferred<String>? = null
     private var speech: TextToSpeech? = null
     private var speechReady = false
+    private var erasing = false
     private val origin = "https://appassets.androidplatform.net/"
     private val documents = mapOf("index.html" to "text/html", "wellness.css" to "text/css", "wellness.js" to "application/javascript")
 
@@ -99,7 +100,23 @@ class MindActivity : ComponentActivity() {
     }
 
     private suspend fun handle(action: String, data: JSONObject): Any? {
+        if (erasing) throw MindError("계정 삭제를 처리하고 있어요.")
         when (action) {
+            "eraseAccount" -> {
+                erasing = true
+                try {
+                    identity.eraseAccount { user, token ->
+                        val response = post("account/delete", JSONObject().put("userId", user), token)
+                        check(response.optBoolean("deleted"))
+                    }
+                    withContext(Dispatchers.IO) {
+                        check(journal.edit().clear().commit())
+                        check(checkins.edit().clear().commit())
+                    }
+                    startActivity(Intent(this, MainActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                } finally { erasing = false }
+            }
             "bootstrap" -> {
                 val entries = JSONObject()
                 checkins.all.filterKeys { it.startsWith("day:") }.forEach { (key, raw) ->
@@ -110,7 +127,7 @@ class MindActivity : ComponentActivity() {
                 }
                 return JSONObject().put("entries", entries).put("habits", JSONArray(journal.getString("habits", "[]")))
                     .put("date", intent.getStringExtra("date") ?: LocalDate.now().toString())
-                    .put("consent", identity.sharingAllowed).put("demo", BuildConfig.WELLNESS_DEMO)
+                    .put("privacy", intent.getBooleanExtra("privacy", false)).put("consent", identity.sharingAllowed).put("demo", BuildConfig.WELLNESS_DEMO)
             }
             "week" -> return week(LocalDate.parse(data.getString("end")))
             "health" -> if (!BuildConfig.WELLNESS_DEMO) healthStore.requestPermissions(Permissions.PERMISSIONS, this)
@@ -175,12 +192,16 @@ class MindActivity : ComponentActivity() {
         require(route in setOf("reflection", "appointments", "chat"))
         val (user, token) = identity.credentials()
         val payload = data.getJSONObject("payload").put("userId", user)
+        return post(route, payload, token)
+    }
+
+    private suspend fun post(route: String, payload: JSONObject, token: String?): JSONObject {
         val request = Request.Builder().url(BuildConfig.WELLNESS_API_URL + route)
-            .post(RequestBody.create(MediaType.parse("application/json"), payload.toString()))
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
         if (token != null) request.header("Authorization", token)
         return withContext(Dispatchers.IO) {
             client.newCall(request.build()).execute().use {
-                val result = JSONObject(it.body()?.string() ?: "{}")
+                val result = JSONObject(it.body?.string() ?: "{}")
                 if (!it.isSuccessful) throw MindError(result.optString("detail", "요청을 완료하지 못했어요."))
                 result
             }

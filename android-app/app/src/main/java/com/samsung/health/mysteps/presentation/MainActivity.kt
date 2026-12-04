@@ -59,7 +59,8 @@ class MainActivity : ComponentActivity() {
                       Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                         when (activeTab) {
                             1 -> ChatScreen(viewModel)
-                            2 -> ConnectionsScreen(viewModel, onConnect = { requestHealthPermissions() })
+                            2 -> ConnectionsScreen(viewModel, onConnect = { requestHealthPermissions() },
+                                onPrivacy = { startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra("privacy", true)) })
                             else -> DashboardScreen(
                                 steps = state.steps, sleepData = state.sleepData, heartRateData = state.heartRateData,
                                 weekDays = days, onDateSelected = viewModel::onDateSelected,

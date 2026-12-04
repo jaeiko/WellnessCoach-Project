@@ -18,6 +18,11 @@ class DemoConversationManager:
                 self.surveys[key] = state
             return state, notice
 
+    def erase_user(self, uid):
+        with self.lock:
+            self.statuses.pop(uid, None)
+            self.surveys = {key: state for key, state in self.surveys.items() if key[0] != uid}
+
     async def initialize(self):
         pass
 

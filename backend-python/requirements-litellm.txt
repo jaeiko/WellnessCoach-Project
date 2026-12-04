@@ -1,2 +1,2 @@
 -r requirements.txt
-litellm>=1.80,<2
+litellm==1.112.1

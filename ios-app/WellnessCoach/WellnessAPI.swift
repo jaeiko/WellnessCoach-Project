@@ -7,6 +7,8 @@ struct MindError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+private enum FirebaseIdentityError: Error { case deleted }
+
 actor WellnessAPI {
     private let service = "WellnessCoach.Firebase"
     private var identityTask: Task<(String, String), Error>?
@@ -25,9 +27,12 @@ actor WellnessAPI {
         defer { identityTask = nil }
         return try await task.value
     }
+    private func keychainQuery(_ key: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
+    }
+
     private func exchange(_ key: String) async throws -> (String, String) {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: key]
+        let query = keychainQuery(key)
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query.merging([kSecReturnData as String:true]) { _, new in new } as CFDictionary, &item)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw MindError("로그인 정보를 읽지 못했어요.") }
@@ -46,6 +51,10 @@ actor WellnessAPI {
             req.httpBody = Data("{\"returnSecureToken\":true}".utf8)
         }
         let (data,response) = try await session.data(for:req)
+        if refresh != nil, let errorBody = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = errorBody["error"] as? [String: Any], error["message"] as? String == "USER_NOT_FOUND" {
+            throw FirebaseIdentityError.deleted
+        }
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try JSONSerialization.jsonObject(with:data) as? [String:Any],
               let uid = (json["localId"] ?? json["user_id"]) as? String,
@@ -57,22 +66,61 @@ actor WellnessAPI {
         guard write == errSecSuccess else { throw MindError("로그인 정보를 저장하지 못했어요.") }
         identity = (uid,token,Date().addingTimeInterval(3300));return (uid,token)
     }
-    func post(_ route: String, body: [String:Any], demo: Bool, demoUID: String) async throws -> [String:Any] {
-        guard ["reflection","appointments","chat"].contains(route),
-              let raw = Bundle.main.object(forInfoDictionaryKey:"WellnessAPIURL") as? String,
-              let base = URL(string:raw), base.host != nil, base.scheme == "https" || (demo && base.scheme == "http" && ["localhost","127.0.0.1"].contains(base.host ?? "")) else { throw MindError("코치 서버 주소를 확인해주세요.") }
-        var req = URLRequest(url:base.appendingPathComponent(route))
-        var data = body
-        if demo { data["userId"] = demoUID } else {
-            guard let key = Bundle.main.object(forInfoDictionaryKey:"FirebaseAPIKey") as? String, !key.isEmpty else { throw MindError("Firebase API 설정이 필요해요.") }
-            let (uid,token) = try await credential(key)
-            data["userId"] = uid
-            req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
+    func eraseAccount(demo: Bool, demoUID: String?) async throws {
+        if demo {
+            if let demoUID {
+                _ = try await send("account/delete", body: ["userId": demoUID], token: nil, demo: true)
+            }
+            return
         }
-        req.httpMethod = "POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject:data)
-        let (bytes,response) = try await session.data(for:req)
-        guard let obj = try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { throw MindError("서버 응답을 읽지 못했어요.") }
+        if let task = identityTask { _ = try await task.value }
+        let key = Bundle.main.object(forInfoDictionaryKey: "FirebaseAPIKey") as? String ?? ""
+        let query = keychainQuery(key)
+        let status = SecItemCopyMatching(query as CFDictionary, nil)
+        if status == errSecItemNotFound && identity == nil { return }
+        guard status == errSecSuccess else { throw MindError("로그인 정보를 확인해주세요.") }
+        do {
+            let (uid, token) = try await credential(key)
+            let reply = try await send("account/delete", body: ["userId": uid], token: token, demo: false)
+            guard reply["deleted"] as? Bool == true else { throw MindError("계정 삭제를 다시 시도해주세요.") }
+        } catch FirebaseIdentityError.deleted {
+            // The server deletes Auth last. A previous response can be lost after that point.
+        }
+        let result = SecItemDelete(query as CFDictionary)
+        guard result == errSecSuccess || result == errSecItemNotFound else { throw MindError("로그인 정보를 지우지 못했어요.") }
+        identity = nil
+    }
+
+    func post(_ route: String, body: [String: Any], demo: Bool, demoUID: String) async throws -> [String: Any] {
+        guard ["reflection", "appointments", "chat"].contains(route) else { throw MindError("요청을 확인해주세요.") }
+        var data = body
+        if demo {
+            data["userId"] = demoUID
+            return try await send(route, body: data, token: nil, demo: true)
+        }
+        guard let key = Bundle.main.object(forInfoDictionaryKey: "FirebaseAPIKey") as? String, !key.isEmpty else {
+            throw MindError("Firebase API 설정이 필요해요.")
+        }
+        let (uid, token) = try await credential(key)
+        data["userId"] = uid
+        return try await send(route, body: data, token: token, demo: false)
+    }
+
+    private func send(_ route: String, body: [String: Any], token: String?, demo: Bool) async throws -> [String: Any] {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "WellnessAPIURL") as? String,
+              let base = URL(string: raw), base.host != nil,
+              base.scheme == "https" || (demo && base.scheme == "http" && ["localhost","127.0.0.1"].contains(base.host ?? "")) else {
+            throw MindError("코치 서버 주소를 확인해주세요.")
+        }
+        var request = URLRequest(url: base.appendingPathComponent(route))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (bytes, response) = try await session.data(for: request)
+        guard let obj = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+            throw MindError("서버 응답을 읽지 못했어요.")
+        }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw MindError(obj["detail"] as? String ?? "요청에 실패했어요.")
         }

@@ -20,6 +20,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
     private let demo = (Bundle.main.object(forInfoDictionaryKey: "WellnessDemo") as? String) == "YES"
     private var store: [String: Any] = [:]
     private var storeURL: URL!
+    private var erasing = false
     private var storageReady = false
     private var startPage: URL!
     private let fmt: DateFormatter = {
@@ -42,7 +43,6 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
                 store = restored
             }
             storageReady = true
-            if store["demoUID"] == nil { try write("demoUID","demo_"+UUID().uuidString) }
         } catch { storageReady = false }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -80,12 +80,23 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         web.callAsyncJavaScript("window.wellnessReply(id,value,error)",arguments:["id":id,"value":value,"error":error],in:nil,in:.page,completionHandler:nil)
     }
     private func handle(_ action:String,_ args:[String:Any]) async throws -> Any {
+        guard !erasing else { throw MindError("계정 삭제를 처리하고 있어요.") }
         let entries = store["entries"] as? [String:[String:Any]] ?? [:]
         switch action {
         case "bootstrap":
             guard storageReady else { throw MindError("저장된 일기를 열 수 없어요. 기기를 잠금 해제한 뒤 다시 실행해주세요.") }
             return ["date":fmt.string(from:Date()),"consent":store["consent"] as? Bool ?? false,"demo":demo,
                     "entries":entries,"habits":store["habits"] ?? []] as [String:Any]
+        case "eraseAccount":
+            guard storageReady else { throw MindError("기기를 잠금 해제한 뒤 다시 시도해주세요.") }
+            erasing = true
+            defer { erasing = false }
+            speech.stop(cancel: true)
+            speech.silence()
+            try await api.eraseAccount(demo: demo, demoUID: store["demoUID"] as? String)
+            try JSONSerialization.data(withJSONObject: [String: Any]()).write(to: storeURL, options: [.atomic, .completeFileProtection])
+            store = [:]
+            web.loadFileURL(startPage, allowingReadAccessTo: startPage.deletingLastPathComponent())
         case "consent": try write("consent",args["allow"] as? Bool ?? false)
         case "saveDay":
             guard let day = args["date"] as? String, fmt.date(from:day) != nil else { throw MindError("날짜를 확인해주세요.") }
@@ -108,6 +119,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             return rows
         case "api":
             guard store["consent"] as? Bool == true, let route = args["route"] as? String, let payload = args["payload"] as? [String:Any] else { throw MindError("서버 전송 동의가 필요해요.") }
+            if demo && store["demoUID"] == nil { try write("demoUID", "demo_" + UUID().uuidString) }
             return try await api.post(route,body:payload,demo:demo,demoUID:store["demoUID"] as? String ?? "")
         case "record": return ["text":try await speech.listen()]
         case "stopRecord": speech.stop(cancel:args["cancel"] as? Bool ?? false)

@@ -33,8 +33,11 @@ class ChatRequest(BaseModel):
         return value.strip()
 
 
-class Booking(BaseModel):
+class Account(BaseModel):
     userId: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class Booking(Account):
     action: Literal["list", "book", "cancel", "join"] = "list"
     slot: str = Field(default="", max_length=200)
     note: str = Field(default="", max_length=1000)
@@ -108,20 +111,40 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             raise HTTPException(503, "코치 서버 설정을 확인해주세요.")
         return {"status": "ready", "mode": selected_mode}
 
-    async def authenticate(user_id, authorization):
+    async def authenticate(user_id, authorization, *, deletion=False):
         if selected_mode == "live":
             if not authorization or not authorization.startswith("Bearer "):
                 raise HTTPException(401, "로그인이 필요합니다.")
             try:
                 verifier = token_verifier
                 if verifier is None:
-                    from firebase_utils import verify_user_token
-                    verifier = verify_user_token
+                    from firebase_utils import verify_deletion_token, verify_user_token
+                    verifier = verify_deletion_token if deletion else verify_user_token
                 identity = await asyncio.to_thread(verifier, authorization[7:])
             except Exception:
                 raise HTTPException(401, "인증을 확인해주세요.") from None
             if identity.get("uid") != user_id:
                 raise HTTPException(403, "다른 사용자의 데이터에 접근할 수 없습니다.")
+
+            if not deletion and token_verifier is None:
+                from firebase_utils import initialize_firebase, require_active_account
+                await asyncio.to_thread(lambda: require_active_account(initialize_firebase(), user_id))
+
+    @application.post("/account/delete")
+    async def delete_account(request: Account, authorization: str | None = Header(default=None)):
+        await authenticate(request.userId, authorization, deletion=True)
+        bookings = application.state.appointments.store
+        if selected_mode == "demo":
+            bookings.erase_user(request.userId)
+            application.state.manager.erase_user(request.userId)
+        else:
+            from firebase_utils import erase_account, initialize_firebase
+            try:
+                await asyncio.to_thread(lambda: erase_account(initialize_firebase(), request.userId, bookings))
+            except Exception as exc:
+                logger.error("Account erasure pending (%s)", type(exc).__name__)
+                raise HTTPException(503, "계정 삭제를 완료하지 못했어요. 다시 시도해주세요.") from None
+        return {"deleted": True}
 
     @application.post("/reflection")
     async def reflection(request: Reflection, authorization: str | None = Header(default=None)):
@@ -185,6 +208,8 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             if new_status:
                 await asyncio.to_thread(manager.update_status, request.userId, new_status)
             return ChatResponse(chatResponse=(notice + "\n\n" if notice else "") + answer)
+        except HTTPException:
+            raise
         except asyncio.TimeoutError:
             raise HTTPException(504, "응답이 지연되고 있어요. 잠시 후 다시 시도해주세요.") from None
         except Exception as exc:

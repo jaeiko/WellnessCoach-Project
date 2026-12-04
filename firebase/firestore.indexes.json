@@ -1,0 +1,10 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "conversation_history", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "analysis_history", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "surveys", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "wellnessBookings", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "accountDeletions", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
+  ]
+}
