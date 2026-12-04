@@ -53,3 +53,10 @@ jobs:
         run: |
           device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for runtime,items in reversed(list(devices.items())) if ".iOS-" in runtime for d in items if d["name"].startswith("iPhone")))')
           xcodebuild test -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/WellnessBuild" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+      - name: Package the tested simulator app
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/WellnessBuild/Build/Products/Debug-iphonesimulator/WellnessCoach.app" "$RUNNER_TEMP/WellnessCoach-iPhone-Simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WellnessCoach-iPhone-Simulator
+          path: ${{ runner.temp }}/WellnessCoach-iPhone-Simulator.zip
+          retention-days: 14
