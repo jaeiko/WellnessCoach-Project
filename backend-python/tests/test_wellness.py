@@ -43,6 +43,18 @@ class WellnessFlows(unittest.TestCase):
         manager = self.client.app.state.manager
         self.assertEqual(manager.surveys[("u", "2026-12-04")]["answer"], "7시간 수면")
 
+    def test_skipped_survey_provides_usable_context_to_the_coach(self):
+        manager = self.client.app.state.manager
+        self.chat("분석")
+        with patch.object(manager, "send_message_for_api", wraps=manager.send_message_for_api) as turn:
+            self.chat("분석", "b")
+            context = turn.await_args.args[1]
+            self.assertIs(context["survey_already_shown"], True)
+            self.assertNotIn("survey_self_report", context)
+            self.chat("설문 답변: 6시간 잤어요")
+            self.chat("분석", "c")
+            self.assertEqual(turn.await_args.args[1]["survey_self_report"], "6시간 잤어요")
+
     def test_plain_reply_only_updates_the_pending_room_and_date(self):
         day = "2026-01-02"
         self.chat("분석", date=day)

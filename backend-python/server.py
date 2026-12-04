@@ -153,6 +153,7 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
         try:
             data = dict(request.healthData or {})
             data.pop("survey_self_report", None)
+            data.pop("survey_already_shown", None)
             notice = ""
             action = None
             reply = ""
@@ -172,6 +173,8 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
                                                         request.sessionId, action, reply)
                 if notice.startswith(get_health_questionnaire()):
                     return ChatResponse(chatResponse=notice + "\n답변은 ‘설문 답변: …’으로 남길 수 있어요.")
+                if notice:
+                    data["survey_already_shown"] = True
                 if state.get("answer") and notice:
                     data.setdefault("date", day)
                     data["survey_self_report"] = state["answer"]
