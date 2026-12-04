@@ -103,10 +103,34 @@ class FirebaseFlows(unittest.TestCase):
             self.assertIn("같은 날짜에 남긴 설문 답변", old_day)
             self.assertNotIn(get_health_questionnaire(), old_day)
             self.assertIn("낮에 6시간", model.await_args.args[1])
+            chat("2026-12-03", "night", "설문 답변을 수정할게요. 야간 근무 뒤 낮에 5시간 잤어요")
+            review = chat("2026-12-03", "morning", "설문 다시 보기")
+            self.assertIn("지난 답변: 야간 근무 뒤 낮에 5시간 잤어요", review)
+            self.assertNotIn("6시간", review)
             self.assertIn(get_health_questionnaire(), chat("2026-12-04", "morning", "기록 분석해줘"))
         surveys = self.db.collection("users").document(uid).collection("surveys")
-        self.assertIn("낮에 6시간", surveys.document("daily_v1_2026-12-03").get().get("answer"))
+        self.assertEqual(surveys.document("daily_v1_2026-12-03").get().get("answer"), "야간 근무 뒤 낮에 5시간 잤어요")
         self.assertNotIn("answer", surveys.document("daily_v1_2026-12-04").get().to_dict())
+
+    def test_a_survey_refusal_is_not_an_answer_and_does_not_lose_chat_history(self):
+        uid, headers = self.account()
+        body = {"userId": uid, "sessionId": "work", "healthData": {"date": "2026-12-04"}}
+
+        def chat(message):
+            result = self.client.post("/chat", headers=headers, json={**body, "message": message})
+            self.assertEqual(result.status_code, 200, result.text)
+            return result.json()["chatResponse"]
+
+        with patch("main.run_turn", new=AsyncMock(return_value="코치 응답")) as model:
+            chat("기록 분석해줘")
+            chat("설문에는 답하지 않을게. 1분 후 물병을 챙길 알림 제목만 추천해 줘.")
+            chat("시간을 5분 후로 바꿔줘.")
+            self.assertIn("물병", model.await_args.args[1])
+            self.assertNotIn('"survey_self_report":', model.await_args.args[1])
+        stored = self.db.collection("users").document(uid).collection("surveys").document("daily_v1_2026-12-04")
+        survey = stored.get().to_dict()
+        self.assertFalse(survey["waiting"])
+        self.assertNotIn("answer", survey)
 
     def test_eight_clients_compete_and_a_retry_preserves_the_confirmed_note(self):
         accounts = [self.account() for _ in range(8)]

@@ -65,26 +65,35 @@ def verify(url, signup_url, signup_headers):
             raise
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", help="HTTPS URL returned by gcloud run services describe")
-    target = parser.parse_args().url.rstrip("/")
+def cloud_run_origin(value):
+    target = value.rstrip("/")
     parsed = urlsplit(target)
     if (parsed.scheme != "https" or not (parsed.hostname or "").endswith(".run.app")
             or parsed.netloc != parsed.hostname or parsed.path or parsed.query or parsed.fragment):
-        parser.error("Use the Cloud Run service's HTTPS origin.")
+        raise argparse.ArgumentTypeError("Use the Cloud Run service's HTTPS origin.")
+    return target
+
+
+def mobile_signup():
     config = json.loads(CONFIG.read_text())
     if config["project_info"]["project_id"] != PROJECT:
-        parser.error("The Android registration points to another Firebase project.")
+        raise ValueError("The Android registration points to another Firebase project.")
     app = next(item for item in config["client"]
                if item["client_info"]["android_client_info"]["package_name"] == PACKAGE)
     query = urlencode({"key": app["api_key"][0]["current_key"]})
+    return AUTH_API + "/accounts:signUp?" + query, {"X-Android-Package": PACKAGE}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("url", type=cloud_run_origin, help="HTTPS URL returned by gcloud run services describe")
+    target = parser.parse_args().url
     try:
-        verify(target, AUTH_API + "/accounts:signUp?" + query, {"X-Android-Package": PACKAGE})
+        verify(target, *mobile_signup())
         print("PASS: live HTTPS, Firebase sign-in, authenticated coach reply, cross-room survey and test account deletion.")
     except HTTPError as error:
         parser.exit(1, f"Verification failed (HTTP {error.code}) at {urlsplit(error.url).path}.\n")
-    except (URLError, OSError, RuntimeError) as error:
+    except (URLError, OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f"Verification failed: {error}.\n")
 
 

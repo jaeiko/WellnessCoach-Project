@@ -8,12 +8,12 @@ from typing import Any, Literal
 from appointments import Appointments
 from disclosure import disclosure
 from reflections import Reflection, respond
-from survey import sounds_like_reply, survey_day
+from survey import survey_day, survey_request
 from datetime import date
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from util import get_health_questionnaire, is_data_sufficient
+from util import get_health_questionnaire
 
 logger = logging.getLogger(__name__)
 STATUSES = {"NEEDS_ANALYSIS", "AWAITING_SURVEY_RESPONSE", "ROUTINE_IN_PROGRESS", "GOAL_ACHIEVED"}
@@ -188,27 +188,18 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             data.pop("survey_self_report", None)
             data.pop("survey_already_shown", None)
             notice = ""
-            action = None
-            reply = ""
-            needs_survey = ("분석" in request.message or request.healthData is not None) and not is_data_sufficient(data)
-            if request.message == "설문 다시 보기":
-                action = "show"
-            elif request.message.startswith("설문 답변:") or "제 답으로 분석" in request.message:
-                reply = request.message.removeprefix("설문 답변:").strip()
-                action = "answer" if reply else "show"
-            elif sounds_like_reply(request.message):
-                action, reply = ("reply_or_ask" if needs_survey else "possible_reply"), request.message
-            elif needs_survey:
-                action = "ask"
+            action, reply = survey_request(request.message, data)
             if action:
                 day = request.observationDate.isoformat() if request.observationDate else survey_day(data)
                 state, notice = await asyncio.to_thread(manager.survey, request.userId, day,
                                                         request.sessionId, action, reply)
                 if notice.startswith(get_health_questionnaire()):
-                    return ChatResponse(chatResponse=notice + "\n답변은 ‘설문 답변: …’으로 남길 수 있어요.")
-                if notice:
+                    return ChatResponse(chatResponse=notice + "\n‘설문 답변: …’으로 남기거나 ‘설문 건너뛰기’라고 보내도 돼요.")
+                if action == "skip" and request.message == "설문 건너뛰기":
+                    return ChatResponse(chatResponse="이 날짜의 설문을 건너뛸게요. ‘설문 다시 보기’로 다시 열 수 있어요.")
+                if state:
                     data["survey_already_shown"] = True
-                if state.get("answer") and notice:
+                if state.get("answer") and (notice or action == "context"):
                     data.setdefault("date", day)
                     data["survey_self_report"] = state["answer"]
             raw = await asyncio.wait_for(manager.send_message_for_api(
