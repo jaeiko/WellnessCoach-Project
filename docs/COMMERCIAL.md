@@ -32,6 +32,20 @@ Android는 Gradle 9.9.3, Android Gradle Plugin 9.5.3, JDK 21, Firebase BoM 35.2.
 
 신규 대화·분석 기록은 작성 후, 설문은 답변 갱신 후, 예약은 상담 시작 시각 후 각각 30일 시점의 `expiresAt`을 기록한다. 정상 운영하려면 함께 제공한 TTL 정책을 실제 DB에 배포해야 한다. Firestore의 만료 삭제는 비동기로 수행되며 일반적으로 만료 후 24시간 이내에 처리된다. 과거 버전의 만료 필드 없는 문서에는 자동 적용되지 않는다. 상담 기록이나 결제 증빙에 별도 보존 의무가 있는 사업자는 출시 전에 해당 데이터와 보존 근거를 구분한다. [Firestore TTL](https://firebase.google.com/docs/firestore/ttl)
 
+## 서울 Cloud Run 배포
+
+`wellnesscoach-agentic-ai`의 결제 계정이 연결되어 있으면 프로젝트에 배포 권한이 있는 Google Cloud Shell에서 저장소 루트의 다음 명령을 실행한다.
+
+```bash
+bash deploy/seoul.sh
+```
+
+기본 보안 비밀 이름은 `wellnesscoach-gemini`다. 이미 다른 이름으로 등록한 Gemini 서버 키를 쓰려면 `GEMINI_SECRET=등록된이름 bash deploy/seoul.sh`로 실행한다. 활성 버전이 없으면 Cloud Shell의 숨김 입력으로 최초 키를 받아 Secret Manager에 저장한다. 배포는 특정 버전을 고정해 사용한다. 최초 설정에는 서비스 활성화, 서비스 계정과 역할 생성, IAM 바인딩 권한이 필요하다.
+
+서비스 이름은 `wellnesscoach-api`이고 리전은 Firestore와 같은 서울 `asia-northeast3`이다. HTTPS 입구를 공개하고 FastAPI가 사용자별 Firebase ID 토큰을 검증한다. 런타임 계정에는 Firestore 읽기·쓰기, Firebase 사용자 조회·삭제, 지정한 보안 비밀 읽기 권한을 부여한다. 이미지 빌드는 별도 계정으로 실행한다. 초기 설정은 요청 기반 과금, 최소 인스턴스 0개, 최대 2개다. 첫 요청은 컨테이너 시작을 기다릴 수 있으며, 모델과 데이터베이스 사용료 및 빌드·이미지 보관료는 따로 계산한다. [Cloud Run 요금](https://cloud.google.com/run/pricing)
+
+배포가 끝나면 서비스 URL을 출력하고 `/health`, 미인증 요청 차단, 실제 익명 사용자의 설문 저장·다른 대화방 조회, 테스트 계정 삭제를 확인한다. 합성 답변을 처리할 때 설정된 모델을 호출한다. URL만 다시 검증하려면 `python3 deploy/verify_service.py https://서비스주소.run.app`을 실행한다.
+
 ## 서버 배포
 
 1. 두 앱의 운영 프로젝트는 `wellnesscoach-agentic-ai`이며 Android 패키지는 `com.samsung.health.mysteps`, iOS 번들은 `com.wellnesscoach.mobile`이다. 운영자가 Firebase 콘솔에서 확인한 데이터베이스는 서울 `asia-northeast3`의 `(default)`이며 Standard 에디션, Firestore Native 모드다. 앱은 Firebase 익명 인증으로 시작한다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
