@@ -54,6 +54,12 @@ class MainActivity : ComponentActivity() {
             var tab by rememberSaveable { mutableIntStateOf(0) }
             LaunchedEffect(openChatRequest) { if (openChatRequest > 0) tab = 0 }
             val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val lightBars = !androidx.compose.foundation.isSystemInDarkTheme()
+            SideEffect {
+                val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = lightBars
+                bars.isAppearanceLightNavigationBars = lightBars
+            }
             PhoneAppTheme {
                 if (showSharing) SharingConsentDialog(api::disclosure, accept = {
                     identity.acceptDisclosure(it); viewModel.refreshPrivacy(); showSharing = false

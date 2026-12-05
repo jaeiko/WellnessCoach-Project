@@ -39,6 +39,8 @@ async function refreshPhoneHealth() {
   const id = ++healthRequest;
   if (!el("chatHealthUse").checked) {
     latestHealth = null;
+    el("chatHealthCard").querySelector("strong").textContent = "건강 앱 연결";
+    el("chatHealthPreview").textContent = "걸음과 수면 중 함께 볼 기록을 골라요.";
     el("chatHealthStatus").textContent = "건강 앱에서 허용한 항목만 함께 봐요.";
     return null;
   }
@@ -46,6 +48,8 @@ async function refreshPhoneHealth() {
   if (id !== healthRequest || !el("chatHealthUse").checked) return null;
   latestHealth = row;
   el("chatHealthStatus").textContent = metrics(row);
+  el("chatHealthCard").querySelector("strong").textContent = "연결한 건강 기록";
+  el("chatHealthPreview").textContent = metrics(row);
   return row;
 }
 
@@ -165,6 +169,7 @@ el("chatInput").onkeydown = (event) => {
 on("chatSend", () => phoneSend(el("chatInput").value));
 on("chatSleep", () => phoneSend("잠을 설쳤는데 오늘은 어떻게 쉴까?"));
 on("chatNearby", () => phoneSend("근처 병원을 찾아줘"));
+on("chatHealthCard", () => { document.body.classList.add("chat-options-open"); return refreshPhoneHealth(); });
 on("chatOptions", () => { document.body.classList.add("chat-options-open"); return refreshPhoneHealth(); });
 on("closeChatOptions", () => { pendingChat = null; document.body.classList.remove("chat-options-open"); });
 on("openVoiceJournal", () => show("voice"));

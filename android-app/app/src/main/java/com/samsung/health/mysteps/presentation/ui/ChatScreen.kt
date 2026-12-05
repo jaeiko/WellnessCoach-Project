@@ -166,13 +166,35 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (thread.isEmpty()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = if (maxHeight > 320.dp) 28.dp else 8.dp),
-                    verticalArrangement = Arrangement.Center) {
+                    verticalArrangement = Arrangement.Top) {
                     item {
+                        Spacer(Modifier.height((maxHeight * 0.12f).coerceIn(4.dp, 66.dp)))
                         Text("오늘은 어때요?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(12.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SuggestionChip(onClick = { send("잠을 설쳤는데 오늘은 어떻게 쉴까?") }, label = { Text("잠을 설쳤어") })
                             SuggestionChip(onClick = { send("근처 병원을 찾아줘") }, label = { Text("주변 병원 찾기") })
+                        }
+                        if (!demo && maxHeight > 280.dp) {
+                            Spacer(Modifier.height(22.dp))
+                            HorizontalDivider(color = colors.outlineVariant)
+                            val snapshot = buildList {
+                                state.steps.count?.let { add("${java.text.NumberFormat.getInstance(java.util.Locale.KOREA).format(it)}걸음") }
+                                state.sleepData?.let { add("수면 ${it.totalSleepMinutes / 60}시간 ${it.totalSleepMinutes % 60}분") }
+                            }.joinToString(", ")
+                            val linked = state.access.any || guide.receiving
+                            Surface(color = Color.Transparent, onClick = { if (linked) sheet = true else onConnect() }) {
+                                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(Icons.Outlined.Link, null, tint = colors.primary, modifier = Modifier.size(22.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(if (linked) "연결한 건강 기록" else "삼성 헬스 연결", style = MaterialTheme.typography.titleSmall)
+                                        Text(snapshot.ifBlank { if (linked) dataStatus else "수면과 걸음 중 함께 볼 기록을 골라요." },
+                                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    }
+                                    Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }

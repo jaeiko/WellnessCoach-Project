@@ -10,7 +10,7 @@ private val Light = lightColorScheme(
     primaryContainer = Color(0xFFE5ECDE), onPrimaryContainer = Color(0xFF263E32),
     secondary = Color(0xFF73634D), secondaryContainer = Color(0xFFF1E9DB), onSecondaryContainer = Color(0xFF443A2C),
     background = Color(0xFFFAF8F3), onBackground = Color(0xFF272B25),
-    surface = Color(0xFFFDF8FF), onSurface = Color(0xFF272B25),
+    surface = Color(0xFFFFFDF8), onSurface = Color(0xFF272B25),
     surfaceVariant = Color(0xFFF0EEE7), onSurfaceVariant = Color(0xFF595D52),
     outline = Color(0xFF737E77), outlineVariant = Color(0xFFDDDAD1),
 )

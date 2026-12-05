@@ -116,7 +116,8 @@ async function show(name) {
   if (recording) await native("stopRecord", { cancel: true });
   if (name !== "voice") await native("silence");
   if (name !== "care") closePreview();
-  if (name !== "chat") window.endChatCall?.();
+  if (name !== "chat") { window.endChatCall?.(); window.cancelPendingChat?.(); }
+  el("chatHealthOptions").hidden = name !== "chat";
   document.body.classList.toggle("chat-open", name === "chat");
   document.body.classList.remove("chat-options-open");
   el("chatTools").hidden = name !== "chat";

@@ -81,11 +81,7 @@ jobs:
           adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell am instrument -w -e class com.samsung.health.mysteps.SettingsNavigationTest,com.samsung.health.mysteps.SharingConsentUiTest com.samsung.health.mysteps.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/phone-ui-tests.log"
           grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/phone-ui-tests.log"
-          mkdir -p "$RUNNER_TEMP/phone-ui"
-          for screen in chat-home chat-map chat-keyboard; do
-            adb exec-out run-as com.samsung.health.mysteps cat "files/$screen.png" > "$RUNNER_TEMP/phone-ui/$screen.png"
-            test -s "$RUNNER_TEMP/phone-ui/$screen.png"
-          done
+          python3 tools/check_chat_keyboard.py "$RUNNER_TEMP/phone-ui"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: Meonjeobom-Android-screens
