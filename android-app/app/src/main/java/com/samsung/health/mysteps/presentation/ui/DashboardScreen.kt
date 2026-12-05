@@ -26,6 +26,7 @@ fun DashboardScreen(
     onConnect: () -> Unit = {}, onRefresh: () -> Unit = {}, onCoach: () -> Unit = {},
     onJournal: () -> Unit = {},
     onPersona: (String) -> Unit = {},
+    onDaily: () -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
@@ -83,12 +84,11 @@ fun DashboardScreen(
                 if (sleepData != null) SleepSummaryCard(sleepData)
                 else MetricEmpty("수면", "아직 기록이 없어요", "선택한 날짜의 수면 기록이 없어요. 값이 기록되면 여기에 표시돼요.")
             }
-            item {
-                if (heartRateData != null) {
-                    MetricEmpty("심박수", "${heartRateData.lastHeartRate} bpm", "최근 측정: ${heartRateData.lastMeasuredTime}")
-                } else MetricEmpty("심박수", "아직 연결되지 않았어요", "심박수 수집은 현재 지원되지 않아요. 건강 상태를 추정하지 않아요.")
+            if (heartRateData != null) item {
+                MetricEmpty("심박수", "${heartRateData.lastHeartRate} bpm", "최근 측정: ${heartRateData.lastMeasuredTime}")
             }
         }
+        if (!isDemo) item { OutlinedButton(onClick = onDaily) { Text("워치 측정값과 일상 코칭 열기") } }
         item { DailyCheckIn(selectedDate); OutlinedButton(onClick = onJournal) { Text("이 날짜의 마음 일기 쓰기") } }
         item {
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(24.dp), onClick = onCoach) {

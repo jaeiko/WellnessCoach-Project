@@ -9,4 +9,10 @@ import retrofit2.http.Header
 interface ChatApiService {
     @POST("chat")
     suspend fun sendMessage(@Body request: ChatRequest, @Header("Authorization") authorization: String? = null): ChatResponse
+    @POST("reflection")
+    suspend fun dailyCoach(@Body request: DailyRequest, @Header("Authorization") authorization: String?): DailyReply
 }
+
+data class DailyRequest(val userId: String, val text: String, val history: List<Map<String, String>> = emptyList(),
+                        val kind: String = "reflect")
+data class DailyReply(val text: String)

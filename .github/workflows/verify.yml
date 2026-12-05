@@ -58,6 +58,9 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - run: bash ./gradlew -PwellnessDemo=true :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug
         working-directory: android-app
+      - name: Check Wear coaching through the live-mode Android chat
+        run: bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:testDebugUnitTest --tests '*LiveWearChatTest'
+        working-directory: android-app
       - name: Compile Android and Wear releases with a deployment URL
         run: bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:assembleRelease :wear:assembleRelease
         working-directory: android-app

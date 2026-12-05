@@ -16,8 +16,8 @@ android {
     defaultConfig {
         minSdk = 30
         targetSdk = 36
-        versionName = "2.0"
-        versionCode = 2
+        versionName = "2.1"
+        versionCode = 3
         val demo = providers.gradleProperty("wellnessDemo").orNull == "true"
         buildConfigField("boolean", "WELLNESS_DEMO", demo.toString())
         val apiUrl = providers.gradleProperty("wellnessApiUrl").orNull ?: "http://10.0.2.2:8000/"
@@ -42,6 +42,7 @@ android {
     }
 
     sourceSets["main"].assets.srcDir("../../mobile-ui")
+    sourceSets["main"].kotlin.srcDir("../wear-link/src/main/java")
 
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -99,6 +100,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation(libs.gson)
+    implementation(libs.play.services.wearable)
+    implementation("androidx.health.connect:connect-client:1.1.0")
     //hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

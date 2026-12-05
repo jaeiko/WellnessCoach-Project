@@ -58,7 +58,9 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
                       Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                         when (activeTab) {
-                            1 -> ChatScreen(viewModel)
+                            1 -> ChatScreen(viewModel, onDaily = ::openDaily, onReview = {
+                                startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra("reviewSharing", true))
+                            })
                             2 -> ConnectionsScreen(viewModel, onConnect = { requestHealthPermissions() },
                                 onPrivacy = { erase -> startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra(if (erase) "privacy" else "reviewSharing", true)) })
                             else -> DashboardScreen(
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity() {
                                 statusMessage = state.message, isDemo = BuildConfig.WELLNESS_DEMO,
                                 onConnect = { requestHealthPermissions() }, onRefresh = viewModel::readAllHealthData,
                                 onCoach = viewModel::showChat, onJournal = ::openMind, onPersona = viewModel::setDemoPersona,
+                                onDaily = ::openDaily,
                             )
                         }
                       }
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(this, MindActivity::class.java)
             .putExtra("date", viewModel.selectedDate.value.toString()).putExtra("persona", viewModel.demoPersona))
     }
+    private fun openDaily() = startActivity(Intent(this, DailyCoachActivity::class.java))
 
     override fun onResume() {
         super.onResume()

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Multisensor Tracking</string>
+    <string name="app_name">WellnessCoach</string>
 
     <string name="StatusCalculating">Calculating…</string>
     <string name="StatusDeviceMoving">Device is moving.</string>

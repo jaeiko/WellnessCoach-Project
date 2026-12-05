@@ -1,11 +1,12 @@
 # WellnessCoach
 
-Android와 iPhone에서 걸음·수면과 하루의 마음을 함께 돌아보는 한국어 웰니스 앱입니다.
+Android·Wear OS에서 평소 착용 중의 건강 기록으로 일상 코칭을 받고, Android와 iPhone에서 걸음·수면과 하루의 마음을 돌아보는 한국어 웰니스 앱입니다.
 
 ## 앱에서 할 수 있는 일
 
 | 기능 | 사용 흐름 |
 | --- | --- |
+| 워치 일상 코칭 (Android) | 워치를 평소처럼 착용하고 측정 시각과 출처를 확인합니다. 질문을 보내거나, 동의한 경우 코치가 목표에 맞는 한 가지 행동을 먼저 제안합니다. |
 | 마음 일기 | 날짜를 고르고 말하거나 글을 씁니다. 전사와 AI 초안을 직접 수정한 뒤 기기에 저장하며 다시 열어 편집하거나 삭제할 수 있습니다. |
 | 주간 회고와 7일 습관 실험 | 실제 기록이 있는 날 수, 걸음·수면·컨디션과 활동 태그를 함께 봅니다. 작은 습관을 정해 실천한 날을 표시하고 다음 7일로 이어갈 수 있습니다. |
 | AI 음성 코치 | 3분 동안 ‘그냥 들어줘’ 또는 ‘같이 정리해줘’로 대화합니다. 음성과 글을 번갈아 쓰고 자신의 발언만 일기로 옮길 수 있습니다. |
@@ -13,7 +14,7 @@ Android와 iPhone에서 걸음·수면과 하루의 마음을 함께 돌아보�
 
 Android는 Samsung Health, iPhone은 HealthKit에서 걸음과 수면을 읽습니다. 같은 사용자·관찰 날짜의 설문은 다른 대화에서 한 줄로 안내하고 이미 남긴 답을 참고합니다. ‘설문 다시 보기’로 답을 확인하고 수정할 수 있습니다. 측정된 0과 미기록은 각각 표시합니다.
 
-일기와 습관은 기기에 저장됩니다. AI 기능을 선택하고 동의하면 해당 글을 코치 서버와 설정한 모델에 보냅니다. 일기 초안·음성 대화 경로는 서버에 대화 이력을 저장하지 않으며 외부 모델의 보관 정책은 해당 공급자를 따릅니다. 일반 건강 코치의 대화와 설문은 Firebase에 저장합니다. 독립 Wear OS 모듈은 심박수·산소포화도 센서 예제입니다.
+일기와 습관은 기기에 저장됩니다. AI 기능을 선택하고 동의하면 해당 글을 코치 서버와 설정한 모델에 보냅니다. 일기 초안·음성 대화 경로는 서버에 대화 이력을 저장하지 않으며 외부 모델의 보관 정책은 해당 공급자를 따릅니다. 일반 건강 코치의 대화와 설문은 Firebase에 저장합니다. 워치 측정값은 먼저 페어링한 폰으로 갑니다. 일상 코칭 화면에서 보낸 질문과 자동 제안은 서버에 대화로 저장하지 않는 인증된 경로를 사용합니다.
 
 [상용 배포와 Firebase 운영](docs/COMMERCIAL.md) · [Google ADK 측정과 모델 교체](docs/ADK.md) · [제품 비교와 출시 순서](docs/PRODUCT.md)
 
@@ -106,7 +107,7 @@ bash ./gradlew -PwellnessApiUrl=https://YOUR_SERVER/ :app:assembleDebug
 
 ## 실연동 검증 준비 체크리스트
 
-운영 계정·기기에서 실연동을 확인하는 순서입니다. 아래 설정을 준비해도 실제 계정·기기의 호환성과 응답 성공은 실호출로 확인해야 합니다. **현재 제공한 데모 APK는 실연동용이 아니므로 `wellnessDemo=false`로 다시 빌드해야 합니다.**
+운영 계정·기기에서 실연동을 확인하는 순서입니다. 아래 설정을 준비해도 실제 계정·기기의 호환성과 응답 성공은 실호출로 확인해야 합니다. 실기기 코칭에는 이 프로젝트의 HTTPS 서버를 지정해 `wellnessDemo=false`로 빌드한 폰과 워치 APK 한 쌍을 사용합니다.
 
 ### 1. Google Gemini
 
@@ -139,18 +140,24 @@ bash ./gradlew -PwellnessApiUrl=https://YOUR_SERVER/ :app:assembleDebug
 
 근거: [Data SDK 지원 조건](https://developer.samsung.com/health/data/overview.html), [Data SDK 개발자 모드](https://developer.samsung.com/health/data/guide/developer-mode.html).
 
-### 4. Galaxy Watch 센서 앱
+### 4. Galaxy Watch 일상 코칭 연결
 
-- Samsung의 Wear OS를 사용하는 **Galaxy Watch4 이후 계열 실기기**, 충전기, 휴대전화와의 페어링 환경을 준비합니다. 구형 Tizen 워치와 에뮬레이터는 이 Sensor SDK 검증 대상이 아닙니다. 기기별 센서 지원 범위는 capability 조회 결과로 확인합니다.
-- Galaxy Wearable로 페어링하고 Samsung Health 및 워치의 Health Sensor Service(기기에 따라 Health Platform)를 업데이트합니다. Android 개발자 옵션·무선 디버깅을 켜고 PC에서 ADB 연결을 승인합니다.
-- 워치 앱의 패키지명은 **`com.samsung.health.multisensortracking`**입니다. 모바일 앱과 별도로 APK를 설치해야 합니다.
-- 개발 검증에는 워치 Health Sensor Service의 SDK 개발 모드가 필요할 수 있습니다. 일반 사용자 배포에는 등록된 패키지명·서명 SHA-256과 삼성 파트너 승인이 필요합니다. SDK 정책 오류는 이 정보를 먼저 확인합니다.
-- 현재 센서 예제는 `HEART_RATE_CONTINUOUS`와 `SPO2_ON_DEMAND`를 사용합니다. 실제 기기의 지원 여부와 런타임 권한을 확인합니다. Manifest와 코드에서는 API 35 이하 `BODY_SENSORS`, API 36 이상 심박수·산소포화도 health 권한을 구분합니다.
-- 저장소의 Sensor SDK는 **1.4.0**, 현재 공식 다운로드는 **1.4.1**입니다. 이번 문서 수정은 SDK 교체나 실측 호환성 검증을 수행하지 않습니다.
+1. Galaxy Wearable로 Android 폰과 Galaxy Watch를 페어링하고, 아래 빌드 명령으로 만든 폰·워치 APK를 각 기기에 설치합니다. Wear OS Data Layer가 양쪽에서 같은 앱을 찾도록 두 APK의 패키지명은 `com.samsung.health.mysteps`이고 같은 키로 서명합니다.
+2. 폰에서 **기록 → 워치 측정값과 일상 코칭 열기 → 워치 기록 받기**를 켭니다. 워치의 **WellnessCoach → 일상 연동 시작**을 눌러 필요한 권한을 허용합니다. 폰에서 운동 중·휴식 중의 측정 시각을 각각 확인합니다. 워치 서비스를 중지하거나 워치를 재시작했다면 화면에서 다시 시작합니다.
+3. 삼성 헬스에 기록된 수면·식사 등을 보려면 폰에서 **Health Connect로 삼성 헬스 읽기**를 켜고 항목을 고릅니다. 삼성 헬스 쪽에서도 동일 항목의 Health Connect 쓰기 공유를 허용합니다. **삼성 헬스 기록 함께 보기**를 사용하면 Samsung Health Data SDK의 허용 범위 안에서 피부 온도·에너지 점수 등도 읽습니다. 두 출처에서 같은 지표를 받으면 최신값을 선택합니다.
+4. **내 코칭 목표**에 원하는 상황과 방식을 적어 저장합니다. **코치가 먼저 제안하기**를 켜면 착용 중 30분 이상 간격을 둔 두 심박 측정, 2시간 이내 500걸음 이상 증가, 최근 수면·운동·식사 기록이 코칭의 계기가 됩니다. 모델은 제안할 필요가 없으면 보류합니다. 기본 제안 시간은 현지 시각 08–22시입니다. 교대근무에 맞춰 밤을 넘기는 시간대나 24시간으로 바꿀 수 있습니다. 최소 4시간 간격으로 하루 최대 2회 판단합니다. 24시간 일시정지하거나 즉시 끌 수 있습니다. **코치** 탭에서 **일상 코치로 묻기 · 현재 기록 사용**을 선택하면 일반 설문을 거치지 않고 현재 기록을 물을 수 있습니다.
+5. Health Connect의 기록을 앱이 닫힌 동안에도 코칭에 사용하려면 지원되는 폰에서 **백그라운드 읽기 권한 선택**을 허용합니다. 기록 점검은 Android에 30분 간격으로 요청하며 실제 실행 시각은 시스템과 연결 상태에 따릅니다. 잠금 화면에는 제안 도착만 알립니다.
 
-근거: [Sensor SDK 기기 조건](https://developer.samsung.com/health/sensor/overview.html), [센서 개발자 모드](https://developer.samsung.com/health/sensor/guide/developer-mode.html), [센서 앱 시작 안내](https://developer.samsung.com/health/sensor/guide/getting-started.html).
+| 경로 | 코치가 볼 수 있는 항목 | 시각의 의미 |
+| --- | --- | --- |
+| 워치 센서 → 폰 | 심박수, 연동 시작 후 걸음, 지원되는 삼성 센서 상세 화면에서 수동으로 측정한 산소포화도 | 새 값은 연결 중 최대 약 5초 간격으로 묶어 전송을 시도합니다. 심박·산소포화도는 45초가 지나면 지난 측정으로 표시합니다. |
+| 워치 Health Services → 폰 | 지원되는 일일 걸음·거리·소모 열량·오른 층·누적 상승 고도 및 심박 샘플 | 워치가 제공한 시각을 유지합니다. 일일 활동 합계는 일괄 갱신될 수 있습니다. |
+| 폰 Samsung Health Data SDK | 활동량, 최근 수면·수면 점수·운동, 심박·산소포화도, 피부 온도·체온, 체중·체지방률·골격근량, 식사·물, 에너지 점수, 혈압·혈당 | 실제로 기록되고 허용된 값만 표시합니다. 일일 합계에는 조회 시각, 개별 기록에는 기록 시각을 붙입니다. |
+| 폰 Health Connect | 삼성 헬스가 공유한 걸음·거리·활동 열량·수면·운동·심박·산소포화도·체중·체지방·물·식사. 안정 시 심박·심박변이도(RMSSD)·호흡수도 해당 항목이 공유되면 읽습니다. | 최근 24시간과 오늘 누계를 읽으며, 원본 앱을 삼성 헬스로 제한합니다. 수면 단계가 없는 경우 수면 구간으로 표시합니다. |
 
-**연동 경계를 구분합니다.** 워치의 Samsung Health 기록이 휴대전화 Samsung Health로 동기화되고 모바일 앱이 걸음·수면을 읽는 경로와, 이 저장소의 독립 워치 앱이 측정한 심박수·SpO2를 모바일 앱으로 직접 보내는 경로는 다릅니다. **후자의 전송·모바일 표시·코치 전달은 아직 구현되지 않았습니다.** 키와 기기만 준비해서 이 경로를 검증 완료할 수는 없습니다.
+평소에는 가까운 폰과 연결합니다. 폰 없이 외출할 때 워치에서 **폰이 멀 때 Wi-Fi·LTE 연동 허용**을 켜면 연결 가능한 페어링 폰으로 Google의 암호화된 중계를 사용할 수 있습니다. 두 기기가 오프라인이면 현재 측정값과 누계를 워치에 유지하고 연결이 돌아오면 최신 상태를 보냅니다. 운동 시작은 필요하지 않습니다. 폰의 **워치 기록 받기**를 끄면 로컬 워치 측정값·목표·최근 제안을 지웁니다.
+
+일반 사용자용 Samsung Health Data SDK와 워치의 선택형 삼성 센서 상세 측정은 패키지·서명 및 삼성 파트너 범위가 적용됩니다. 표준 워치 센서, Wear OS Data Layer와 Health Connect로 공유된 기록은 각각 기기의 지원과 이용자 권한으로 동작합니다. [Wear OS Data Layer](https://developer.android.com/training/wearables/data/overview) · [Health Services의 기기별 데이터 지원](https://developer.android.com/health-and-fitness/health-services/compatibility) · [삼성 헬스와 Health Connect 동기화](https://developer.samsung.com/health/health-connect-faq.html) · [삼성 센서 SDK 조건](https://developer.samsung.com/health/sensor/overview.html)
 
 ### 5. 개발 PC, 서명과 서버 연결
 
@@ -187,7 +194,7 @@ adb -s WATCH_SERIAL install -r wear/build/outputs/apk/debug/wear-debug.apk
 2. **Firebase 인증·저장:** 휴대전화의 설정에서 기록 전송에 동의하고 일반 메시지를 보냅니다. 익명 UID가 생성되고, 실제 코치 응답과 `users/{uid}/sessions/{sessionId}/conversation_history` 저장을 함께 확인합니다. 인증 누락은 401, 다른 UID 요청은 403인지 확인합니다.
 3. **Samsung Health 읽기:** 날짜를 바꿔 걸음·수면을 Samsung Health 원본과 비교합니다. 실제 0걸음과 기록 누락을 구분하고, 수면 구간은 선택일 전날 정오~당일 정오라는 앱 기준을 적용합니다.
 4. **건강 기록 기반 코칭:** 선택 날짜의 기록으로 분석을 요청하고 응답에 다른 날짜나 샘플 데이터가 섞이지 않는지 확인합니다. 실제 건강 수치는 명시적으로 동의한 테스트 계정에서만 전송합니다.
-5. **워치 독립 센서:** 워치 앱에서 심박수·SpO2 capability, 권한, 측정값/측정 실패와 종료 시 정리를 확인합니다. 이 값이 모바일 대시보드에 나타나는 것은 현재 성공 기준에 포함하지 않습니다.
+5. **워치에서 코치까지.** 시각을 기록하며 심박·걸음이 폰에 나타나는지 보고, 화면을 끄거나 워치를 벗기고 기다린 뒤 지난 값이 현재 심박으로 표시되지 않는지 확인합니다. 재연결, 동기화된 수면, 선택한 항목만 공유, 조용한 시간·일시정지와 실제 알림도 확인합니다.
 6. **복구와 계정 분리:** 서버 연결 끊김/재시도, 권한 철회, 앱 재시작, 별도 테스트 계정·기기의 UID 분리를 확인합니다. 익명 계정은 앱 데이터 삭제 후 복구를 보장하지 않습니다.
 
 준비 완료 여부를 공유할 때는 **Firebase 프로젝트 ID, 선택 모델 ID, HTTPS 주소, 휴대전화 Android/Samsung Health 버전, 워치 모델·Wear OS·Health Sensor Service 버전, 파트너 승인/개발 모드 상태**만으로 시작할 수 있습니다. API 키·서비스 계정 개인 키·인증 토큰·실제 건강 기록을 채팅에 붙일 필요는 없습니다.
@@ -227,7 +234,8 @@ bash ./gradlew -PwellnessDemo=true :app:connectedDebugAndroidTest
 
 ```text
 android-app/app/       Compose 화면, Health SDK 조회, 인증, 코치 API
-android-app/wear/      Samsung Health Sensor SDK 센서 예제
+android-app/wear/      일상 착용 센서·Health Services와 폰 전송
+android-app/wear-link/ 폰·워치 공통 측정값/시각·전송 규약
 backend-python/       FastAPI, ADK, Firestore, 읽기 도구
 ios-app/              SwiftUI, HealthKit, 음성 인식, 인증, 기기 저장
 mobile-ui/            Android와 iPhone에 번들로 탑재하는 일기·회고·상담 화면

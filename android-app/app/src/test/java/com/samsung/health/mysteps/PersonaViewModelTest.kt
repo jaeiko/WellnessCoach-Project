@@ -24,7 +24,7 @@ class PersonaViewModelTest {
         Dispatchers.setMain(dispatcher)
         every { identity.sharingAllowed } returns true
         coEvery { identity.credentials() } returns ("demo_persona" to null)
-        vm = MainViewModel(mockk(), mockk(), mockk(), api, identity)
+        vm = MainViewModel(mockk(), mockk(), mockk(), api, identity, mockk(relaxed = true))
     }
     @After fun cleanup() { Dispatchers.resetMain() }
 

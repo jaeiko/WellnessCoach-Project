@@ -21,6 +21,8 @@ import androidx.lifecycle.lifecycleScope
 import com.samsung.android.sdk.health.data.HealthDataStore
 import com.samsung.health.mysteps.BuildConfig
 import com.samsung.health.mysteps.data.UserIdentity
+import com.samsung.health.mysteps.data.DailyCoachStore
+import com.samsung.health.mysteps.background.DailyCoachWorker
 import com.samsung.health.mysteps.domain.*
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
@@ -41,6 +43,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MindActivity : ComponentActivity() {
     @Inject lateinit var identity: UserIdentity
+    @Inject lateinit var dailyStore: DailyCoachStore
     @Inject lateinit var stepData: ReadStepDataUseCase
     @Inject lateinit var sleepData: ReadSleepDataUseCase
     @Inject lateinit var permissions: ArePermissionsGrantedUseCase
@@ -107,6 +110,8 @@ class MindActivity : ComponentActivity() {
         when (action) {
             "eraseAccount" -> {
                 erasing = true
+                dailyStore.clear()
+                DailyCoachWorker.schedule(this, false)
                 try {
                     identity.eraseAccount { user, token ->
                         val response = post("account/delete", JSONObject().put("userId", user), token)

@@ -24,6 +24,7 @@ class MainViewModel @Inject constructor(
     private val readSleepDataUseCase: ReadSleepDataUseCase,
     private val chatApiService: ChatApiService,
     private val identity: UserIdentity,
+    private val dailyCoach: DailyCoachGateway,
 ) : ViewModel() {
     private val sessionId = "session_${UUID.randomUUID()}"
     private val _state = MutableStateFlow(State())
@@ -44,6 +45,7 @@ class MainViewModel @Inject constructor(
     val failedMessage = _failedMessage.asStateFlow()
     private val _sharingAllowed = MutableStateFlow(identity.sharingAllowed)
     val sharingAllowed = _sharingAllowed.asStateFlow()
+    val dailySettings get() = dailyCoach.settings
     private var readJob: Job? = null
     private var retryAction: (() -> Unit)? = null
     var demoPersona = "일반 기록"
@@ -114,10 +116,18 @@ class MainViewModel @Inject constructor(
         _sharingAllowed.value = allowed
     }
 
-    fun sendMessage(message: String, attachRecords: Boolean = false) {
+    fun sendMessage(message: String, attachRecords: Boolean = false, attachDaily: Boolean = false) {
         if (!canSend() || message.isBlank()) return
         val selected = _selectedDate.value
         val date = if ("오늘" in message) LocalDate.now() else selected
+        if (attachDaily && !BuildConfig.WELLNESS_DEMO && date == LocalDate.now() && dailySettings.value.receiving) {
+            val history = _chatMessages.value.drop(1).takeLast(6).map {
+                mapOf("role" to (if (it.sender == Sender.USER) "user" else "assistant"), "text" to it.text.take(4000))
+            }
+            _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
+            submit(message) { ChatResponse(dailyCoach.ask(message, history)) }
+            return
+        }
         val wantsRecords = attachRecords || listOf("분석", "걸음", "걸었", "수면", "얼마나 잤").any { it in message }
         val snapshot = _state.value
         val persona = demoPersona
@@ -133,6 +143,7 @@ class MainViewModel @Inject constructor(
                 prepared = true
             }
             val (user, token) = identity.credentials()
+            if (!BuildConfig.WELLNESS_DEMO) check(identity.sharingAllowed)
             chatApiService.sendMessage(ChatRequest(user, sessionId, message.trim(), payload, date.toString()), token)
         }
         _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
