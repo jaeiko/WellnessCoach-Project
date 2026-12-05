@@ -13,5 +13,6 @@ data class ChatMessage(
     val nearbyCategory: String? = null,
     val shareText: String? = null,
     val onDevice: Boolean = false,
-    val emergency: Boolean = false
+    val emergency: Boolean = false,
+    val taskReference: String? = null
 )

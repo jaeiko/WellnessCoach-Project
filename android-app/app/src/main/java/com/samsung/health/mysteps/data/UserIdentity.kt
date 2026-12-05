@@ -25,11 +25,11 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
     }
 
     @Synchronized
-    fun runCommand(command: DeviceCommand, lastAnswer: String?): DeviceReply {
+    fun runCommand(command: DeviceCommand, lastAnswer: String?, lastTask: String?): DeviceReply {
         if (command.action !in setOf("add", "one", "done", "tasks")) return deviceReply(command, emptyList(), lastAnswer)
         val raw = preferences.getString("device_tasks", "[]")
         val tasks = Gson().fromJson(raw, Array<String>::class.java).toList()
-        val result = deviceReply(command, tasks, lastAnswer)
+        val result = deviceReply(command, tasks, lastAnswer, lastTask)
         if (result.tasks != tasks && !preferences.edit().putString("device_tasks", Gson().toJson(result.tasks)).commit())
             error("할 일을 저장하지 못했어요. 다시 시도해 주세요.")
         return result

@@ -7,15 +7,22 @@ import org.junit.Test
 
 class ChatCommandsTest {
     private val commands = ChatCommands(File("../../mobile-ui/chat-commands.tsv").readText())
-    private fun run(text: String, tasks: List<String> = emptyList(), prior: String? = null) =
-        deviceReply(requireNotNull(commands.parse(text)) { text }, tasks, prior)
+    private fun run(text: String, tasks: List<String> = emptyList(), prior: String? = null, lastTask: String? = null) =
+        deviceReply(requireNotNull(commands.parse(text)) { text }, tasks, prior, lastTask)
 
     @Test fun aTaskCanBeAddedOnceRetrievedAndCompletedByName() {
         val added = run("할 일에 발표 자료 정리 추가해줘!").tasks
         assertEquals(listOf("발표 자료 정리"), added)
         assertEquals(added, run("발표 자료 정리를 할 일에 추가해줘", added).tasks)
         assertTrue(run("내 할 일 보여줘", added).text.contains("발표 자료 정리"))
-        assertTrue(run("그거 완료했어", added).tasks.isEmpty())
+        assertTrue(run("웰코야, 그거 완료했어", added, lastTask = added.single()).tasks.isEmpty())
+        assertEquals(added, run("그거 완료했어", added, lastTask = null).tasks)
+        val both = run("할 일에 영어 공부 추가해줘", added)
+        val completed = run("그거 완료했어", both.tasks, lastTask = both.taskReference)
+        assertEquals(added, completed.tasks)
+        assertEquals(added, run("그거 완료했어", completed.tasks, lastTask = completed.taskReference).tasks)
+        assertEquals(added, run("웰코야, 할 일에 발표 자료 정리 좀 추가해줘").tasks)
+        assertEquals("웰코야, 잘했어!", run("공유할 문구: 웰코야, 잘했어!").shareText)
         assertTrue(run("할 일 완료: 발표 자료 정리", added).tasks.isEmpty())
     }
     @Test fun ambiguousOrNegatedRequestsPreserveTheList() {

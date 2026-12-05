@@ -122,9 +122,9 @@ class MainViewModel @Inject constructor(
         _chatMessages.value = listOf(greeting)
     }
 
-    private fun localAnswer(question: String, reply: String, place: String? = null, shareText: String? = null, emergency: Boolean = false): Deferred<String?> {
+    private fun localAnswer(question: String, reply: String, place: String? = null, shareText: String? = null, emergency: Boolean = false, taskReference: String? = null): Deferred<String?> {
         _chatMessages.update { it + ChatMessage(question.trim(), Sender.USER, onDevice = true) +
-            ChatMessage(reply, Sender.MODEL, nearbyCategory = place, shareText = shareText, onDevice = true, emergency = emergency) }
+            ChatMessage(reply, Sender.MODEL, nearbyCategory = place, shareText = shareText, onDevice = true, emergency = emergency, taskReference = taskReference) }
         identity.rememberChat(_chatMessages.value.drop(1))
         return CompletableDeferred(reply)
     }
@@ -133,16 +133,17 @@ class MainViewModel @Inject constructor(
         if (_isSending.value || message.trim().length !in 1..4000) return null
         identity.commands.parse(message)?.let { command ->
             val lastAnswer = _chatMessages.value.drop(1).lastOrNull { it.sender == Sender.MODEL }
-            val result = runCatching { identity.runCommand(command, lastAnswer?.let { it.shareText ?: it.text }) }
+            val result = runCatching { identity.runCommand(command, lastAnswer?.let { it.shareText ?: it.text }, lastAnswer?.taskReference) }
                 .getOrElse { return localAnswer(message, "기기에 남긴 할 일을 읽거나 저장하지 못했어요. 다시 시도해 주세요.") }
-            return localAnswer(message, result.text, shareText = result.shareText, emergency = result.emergency)
+            return localAnswer(message, result.text, shareText = result.shareText, emergency = result.emergency,
+                taskReference = result.taskReference)
         }
         val place = CareSearch.categoryFor(message).takeIf { CareSearch.requested(message) }
         if (place != null && !CareSearch.includesHealthQuestion(message))
             return localAnswer(message, "지도에서 가까운 $place 위치와 가는 길을 확인하세요.", place)
         if (!canSend()) return null
         if (!BuildConfig.WELLNESS_DEMO && dailySettings.value.automatic) {
-            val command = message.trim().trimEnd('.', '!')
+            val command = withoutCallName(message).trimEnd('.', '!')
             if (command in setOf("오늘은 제안 그만", "오늘은 알림 쉬기", "오늘은 제안 쉬기", "오늘은 먼저 말하지 마")) {
                 pauseToday()
                 return localAnswer(message, "오늘은 먼저 말을 걸지 않을게요. 내일부터 다시 챙길게요.")

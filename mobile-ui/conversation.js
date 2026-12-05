@@ -115,10 +115,10 @@ async function phoneSend(text) {
   el("chatInput").value = "";
   renderPhoneChat();
   try {
-    let answer, shareText = null, emergency = false;
+    let answer, shareText = null, emergency = false, taskReference = null;
     if (command) {
       const last = phoneThread.findLast(t => t.role === "assistant");
-      const result = deviceReply(command, deviceTasks, last?.shareText || last?.text);
+      const result = deviceReply(command, deviceTasks, last?.shareText || last?.text, last?.taskReference);
       if (result.tasks !== deviceTasks) {
         await native("tasks", {items: result.tasks});
         deviceTasks = result.tasks;
@@ -126,6 +126,7 @@ async function phoneSend(text) {
       answer = result.text;
       shareText = result.shareText;
       emergency = Boolean(result.emergency);
+      taskReference = result.taskReference || null;
     } else if (local) answer = "지도에서 가까운 " + map + " 위치와 가는 길을 확인하세요.";
     else {
       const date = new Date();
@@ -161,7 +162,8 @@ async function phoneSend(text) {
       if (!el("consent").checked) return null;
     }
     if (epoch !== threadEpoch) return null;
-    phoneThread.push({role: "assistant", text: answer, map: command ? null : map, shareText, emergency, onDevice: Boolean(local)});
+    phoneThread.push({role: "assistant", text: answer, map: command ? null : map, shareText, emergency, onDevice: Boolean(local),
+      taskReference});
     phoneThread = phoneThread.slice(-40);
     if (el("consent").checked) {
       try { await native("saveChat", {items: phoneThread, session}); }
@@ -210,7 +212,7 @@ async function phoneCall() {
       el("callState").textContent = "듣고 있어요";
       const result = await native("record", {conversation: true});
       const phrase = result.text.trim();
-      if (id !== callEpoch || !phrase || /^(?:이제\s*)?(?:(?:통화|전화)(?:를)?\s*)?(?:끊어(?:줘|주세요)?|끊자|끊을게(?:요)?|(?:통화|전화)\s*(?:종료|끝|그만)|(?:통화|전화)\s*마칠게(?:요)?)[.!?…]*$/.test(phrase)) break;
+      if (id !== callEpoch || !phrase || /^(?:이제\s*)?(?:(?:통화|전화)(?:를)?\s*)?(?:끊어(?:줘|주세요)?|끊자|끊을게(?:요)?|(?:통화|전화)\s*(?:종료|끝|그만)|(?:통화|전화)\s*마칠게(?:요)?)[.!?…]*$/.test(withoutCallName(phrase))) break;
       el("callState").textContent = "답변을 기다리고 있어요";
       const reply = await phoneSend(phrase);
       if (id !== callEpoch || !reply) break;

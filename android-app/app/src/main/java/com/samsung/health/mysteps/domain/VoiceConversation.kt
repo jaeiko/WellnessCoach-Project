@@ -9,7 +9,7 @@ enum class VoicePhase(val description: String) {
 
 private val hangup = Regex("""(?:이제\s*)?(?:(?:통화|전화)(?:를)?\s*)?(?:끊어(?:줘|주세요)?|끊자|끊을게(?:요)?|(?:통화|전화)\s*(?:종료|끝|그만)|(?:통화|전화)\s*마칠게(?:요)?)[.!?…]*""")
 
-fun isVoiceHangup(text: String) = hangup.matches(text.trim())
+fun isVoiceHangup(text: String) = hangup.matches(withoutCallName(text))
 
 suspend fun voiceConversation(listen: suspend () -> String, reply: suspend (String) -> String?,
     speak: suspend (String) -> Unit, phase: (VoicePhase) -> Unit) {

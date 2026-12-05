@@ -5,7 +5,7 @@ import com.samsung.health.mysteps.data.api.DailyRequest
 
 /** Only these requests need the persistent survey or a server-side lookup tool. */
 fun needsCoachTool(message: String) = listOf("설문", "뉴스", "날씨", "유튜브", "참고 자료", "참고자료").any { it in message } ||
-    Regex("""(?:(?:오늘|어제|내|건강|하루|활동|기록|데이터|전체|좀)(?:의|을|를)?\s*)*분석(?:\s*해\s*(?:줘요?|주세요|줄래요?)?)?[.!? ]*""").matches(message.trim())
+    Regex("""(?:(?:오늘|어제|내|건강|하루|활동|기록|데이터|전체|좀)(?:의|을|를)?\s*)*분석(?:\s*해\s*(?:줘요?|주세요|줄래요?)?)?[.!? ]*""").matches(withoutCallName(message))
 
 fun conversationRequest(uid: String, question: String, style: String, history: List<Map<String,String>>,
                         records: Map<String,Any>?): DailyRequest {

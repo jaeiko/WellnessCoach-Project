@@ -1,7 +1,11 @@
 "use strict";
 
+function withoutCallName(text) {
+  return text.trim().replace(/^(?:웰코야|웰시코기야)[\s,.!~…]*|^(?:웰코|웰시코기)[\s,!:]+/, "").trim();
+}
+
 function parseDeviceCommand(source, text) {
-  text = text.trim();
+  text = withoutCallName(text);
   if (!text || text.length > 4000) return null;
   for (const {action, pattern} of source) {
     const match = pattern.exec(text) || pattern.exec(text.replace(/[.!?…]+$/, ""));
@@ -10,23 +14,23 @@ function parseDeviceCommand(source, text) {
   return null;
 }
 
-function deviceReply(command, tasks, lastAnswer) {
+function deviceReply(command, tasks, lastAnswer, lastTask = null) {
   const reply = (text, items = tasks, shareText = null) => ({text, tasks: items, shareText});
   const title = command.value.replace(/\s+/g, " ").trim().replace(/^“(.*)”$|^"(.*)"$/, (_, one, two) => one ?? two);
   const match = tasks.find(task => task.toLowerCase() === title.toLowerCase());
   switch (command.action) {
     case "emergency": return {...reply("한국에 있다면 지금 119에 전화해 주세요. 해외에 있다면 현지 응급번호로 전화해 주세요."), emergency: true};
     case "help": return reply("건강 기록을 함께 보고, 주변 병원을 찾고, 할 일을 적거나 답변을 공유할 수 있어요. ‘할 일에 발표 준비 추가해줘’처럼 말해 보세요.");
-    case "tasks": return reply(tasks.length ? "남은 할 일이에요.\n" + tasks.join("\n") : "남은 할 일이 없어요.");
+    case "tasks": return {...reply(tasks.length ? "남은 할 일이에요.\n" + tasks.join("\n") : "남은 할 일이 없어요."), taskReference: tasks.length === 1 ? tasks[0] : null};
     case "add":
       if (!title || title.length > 120) return reply("할 일 이름을 1자에서 120자 사이로 적어 주세요.");
       if (["그거","그걸","이거","이걸"].includes(title)) return reply("무엇을 적을까요? ‘할 일에 발표 준비 추가해줘’처럼 이름을 말해 주세요.");
-      if (match) return reply("‘" + match + "’은 이미 할 일에 있어요.");
+      if (match) return {...reply("이미 할 일에 있어요. ‘" + match + "’"), taskReference: match};
       if (tasks.length >= 40) return reply("할 일이 40개 있어요. 끝낸 항목을 먼저 완료해 주세요.");
-      return reply("할 일에 ‘" + title + "’을 적었어요.", [...tasks, title]);
+      return {...reply("할 일에 ‘" + title + "’을 적었어요.", [...tasks, title]), taskReference: title};
     case "one":
     case "done": {
-      const target = command.action === "one" ? (tasks.length === 1 ? tasks[0] : null) : match;
+      const target = command.action === "one" ? (tasks.includes(lastTask) ? lastTask : null) : match;
       if (!tasks.length) return reply("남은 할 일이 없어요.");
       if (target) return reply("‘" + target + "’을 완료했어요.", tasks.filter(t => t !== target));
       return reply(command.action === "one" ? "어떤 할 일을 끝냈나요? ‘할 일 완료: 이름’으로 알려 주세요." :
