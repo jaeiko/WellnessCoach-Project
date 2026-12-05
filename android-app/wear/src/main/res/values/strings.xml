@@ -1,52 +1,52 @@
 <resources>
-    <string name="app_name">Multisensor Tracking</string>
+    <string name="app_name">웰시코기</string>
 
-    <string name="StatusCalculating">Calculating…</string>
-    <string name="StatusDeviceMoving">Device is moving.</string>
-    <string name="StatusLowSignal">Low signal quality.</string>
-    <string name="StatusCompleted">Measurement completed.</string>
-    <string name="SpO2Value">SpO2 value: </string>
-    <string name="StopLabel">Stop</string>
-    <string name="StartLabel">Measure</string>
-    <string name="SpO2">SpO2</string>
-    <string name="HeartRate">Heart Rate</string>
-    <string name="HeartRateStatus">HR Status</string>
-    <string name="Ibi">IBI</string>
-    <string name="IbiStatus">IBI Status</string>
-    <string name="Details">details >></string>
+    <string name="StatusCalculating">측정 중이에요.</string>
+    <string name="StatusDeviceMoving">워치를 잠시 가만히 두세요.</string>
+    <string name="StatusLowSignal">센서 신호가 약해요.</string>
+    <string name="StatusCompleted">측정했어요.</string>
+    <string name="SpO2Value">산소포화도 </string>
+    <string name="StopLabel">중지</string>
+    <string name="StartLabel">측정</string>
+    <string name="SpO2">산소포화도</string>
+    <string name="HeartRate">심박수</string>
+    <string name="HeartRateStatus">심박 측정 상태</string>
+    <string name="Ibi">박동 간격</string>
+    <string name="IbiStatus">박동 간격 상태</string>
+    <string name="Details">자세히 보기</string>
     <string name="TxtPercent">%</string>
 
-    <string name="StatusDefaultValue">Press Measure to initiate SpO2 measurement.</string>
+    <string name="StatusDefaultValue">측정을 누르면 산소포화도를 확인할 수 있어요.</string>
     <string name="SpO2DefaultValue">0</string>
     <string name="HeartRateDefaultValue">0</string>
     <string name="HeartRateStatusDefaultValue">0</string>
     <string name="IbiStatusDefaultValue">1</string>
     <string name="IbiDefaultValue">0</string>
 
-    <string name="ConnectedToHs">Connected to Health Tracking Service.</string>
-    <string name="ConnectionError">Could not connect to Health Tracking Service. Check error log.</string>
-    <string name="HealthPlatformVersionIsOutdated">"Health Platform version is outdated or not installed.</string>
-    <string name="NoPermission">Permissions Check Failed.</string>
-    <string name="SdkPolicyError">SDK Policy denied.</string>
-    <string name="PermissionDeniedPermanently">Permissions denied. Grant permissions in watch settings and start application again.</string>
-    <string name="PermissionDeniedRationale">User permissions are required to make a measurement.</string>
-    <string name="MeasurementFailed">Measurement failed. Keep your watch tightly on and try again.</string>
+    <string name="ConnectedToHs">워치 센서에 연결됐어요.</string>
+    <string name="ConnectionError">워치 센서에 연결하지 못했어요.</string>
+    <string name="HealthPlatformVersionIsOutdated">워치의 Health Platform을 설치하거나 업데이트해 주세요.</string>
+    <string name="NoPermission">측정 권한을 확인해 주세요.</string>
+    <string name="SdkPolicyError">이 워치에서는 센서를 사용할 수 없어요.</string>
+    <string name="PermissionDeniedPermanently">워치 설정에서 권한을 허용한 뒤 다시 열어 주세요.</string>
+    <string name="PermissionDeniedRationale">센서를 쓰려면 측정 권한이 필요해요.</string>
+    <string name="MeasurementFailed">워치를 손목에 잘 맞게 착용하고 다시 측정해 주세요.</string>
 
-    <string name="NoSpo2Support">SpO2 no supported on this device.</string>
-    <string name="NoHrSupport">Heart Rate no supported on this device.</string>
+    <string name="NoSpo2Support">이 워치에서는 산소포화도를 측정할 수 없어요.</string>
+    <string name="NoHrSupport">이 워치에서는 심박수를 측정할 수 없어요.</string>
 
     <string name="ExtraHr">Hr</string>
     <string name="ExtraHrStatus">HrStatus</string>
     <string name="ExtraIbi">Ibi</string>
     <string name="ExtraQualityIbi">QualityIbi</string>
 
-    <string name="DetailsStatusNone">Initial heart rate measuring state.</string>
-    <string name="DetailsStatusFindHr">Successful heart rate measurement.</string>
-    <string name="DetailsStatusAttached">Wearable is attached.</string>
-    <string name="DetailsStatusMoveDetection">Wearable move detection.</string>
-    <string name="DetailsStatusDetached">Wearable is detached.</string>
-    <string name="DetailsStatusLowReliability">PPG signal is weak.</string>
-    <string name="DetailsStatusVeryLowReliability">PPG signal is too weak.</string>
-    <string name="DetailsStatusNoDataFlush">flush() is called but no data.</string>
+    <string name="DetailsStatusNone">심박 측정을 기다리고 있어요.</string>
+    <string name="DetailsStatusFindHr">심박을 측정했어요.</string>
+    <string name="DetailsStatusAttached">워치를 착용했어요.</string>
+    <string name="DetailsStatusMoveDetection">움직임이 감지됐어요.</string>
+    <string name="DetailsStatusDetached">워치를 착용해 주세요.</string>
+    <string name="DetailsStatusLowReliability">센서 신호가 약해요.</string>
+    <string name="DetailsStatusVeryLowReliability">센서 신호가 매우 약해요.</string>
+    <string name="DetailsStatusNoDataFlush">새로 받은 측정값이 없어요.</string>
 
 </resources>

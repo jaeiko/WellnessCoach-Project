@@ -47,6 +47,10 @@ const item = (target, text) => {
   target.append(div);
   return div;
 };
+function coachText(text) {
+  return text.replace(/^[ \t]*(?:[•●▪]|[-*](?=\s)|#{1,6}(?=\s))[ \t]*/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1").trim();
+}
 function on(id, callback) {
   el(id).addEventListener("click", async (event) => {
     const button = event.currentTarget;
@@ -72,7 +76,7 @@ let entries = {},
   voiceEpoch = 0,
   timer;
 const drafts = new Map();
-const session =
+let session =
   "session_" + Array.from(crypto.getRandomValues(new Uint32Array(4))).join("_");
 let booking = null;
 let weekly = [],
@@ -112,6 +116,11 @@ async function show(name) {
   if (recording) await native("stopRecord", { cancel: true });
   if (name !== "voice") await native("silence");
   if (name !== "care") closePreview();
+  if (name !== "chat") { window.endChatCall?.(); window.cancelPendingChat?.(); }
+  el("chatHealthOptions").hidden = name !== "chat";
+  document.body.classList.toggle("chat-open", name === "chat");
+  document.body.classList.remove("chat-options-open");
+  el("chatTools").hidden = name !== "chat";
   tab = name;
   for (const btn of document.querySelectorAll("[data-tab]")) {
     const active = btn.dataset.tab === tab;
@@ -146,7 +155,7 @@ function metrics(row) {
         "시간 " +
         (row.sleep % 60) +
         "분",
-  ].join(" · ");
+  ].join(", ");
 }
 async function refresh() {
   const version = ++weekVersion,
@@ -171,7 +180,7 @@ async function refresh() {
       mood = entry.energy || row.energy;
     item(
       el("days"),
-      row.date + " · " + metrics(row) + (mood ? " · " + mood : ""),
+      row.date + "\n" + metrics(row) + (mood ? ", " + mood : ""),
     );
     for (const tag of new Set(entry.tags || [])) {
       if (!mood) continue;
@@ -203,7 +212,7 @@ async function askCoach(message) {
     healthData.sleep_data = { duration_minutes: row.sleep };
   const day = selected;
   const answer = await api("chat", { message, healthData, sessionId: session });
-  item(el("chatAnswers"), day + " · " + message + "\n" + answer.chatResponse);
+  item(el("chatAnswers"), day + "\n" + message + "\n" + coachText(answer.chatResponse));
 }
 on("ask", () => askCoach(el("question").value.trim()));
 on("survey", () => askCoach("설문 다시 보기"));
@@ -216,6 +225,10 @@ function requireConsent() {
   if (!el("consent").checked)
     throw new Error("아래에서 서버 전송에 동의한 뒤 이용해주세요.");
 }
+window.resetSharing = function (nextSession) {
+  el("consent").checked = false;
+  if (document.body.classList.contains("phone-chat")) window.clearPhoneThread?.(nextSession);
+};
 async function api(route, payload) {
   requireConsent();
   try {
@@ -228,28 +241,35 @@ async function api(route, payload) {
 let privacyInfo = null;
 async function showPrivacy() {
   privacyInfo = await native("disclosure");
-  el("processor").textContent = "AI 처리 제공자 · " + privacyInfo.provider +
-    (privacyInfo.geminiCache ? " · 지식 자료를 조회할 때 Google Gemini에도 질문이 전달돼요." : "");
+  el("processor").textContent = "선택한 내용을 " + privacyInfo.provider + "에 보내요." +
+    (privacyInfo.media ? " " + privacyInfo.media : "") +
+    (privacyInfo.geminiCache ? " 참고 자료를 찾을 때는 Google Gemini에도 질문을 보내요." : "");
   el("policyLink").hidden = !privacyInfo.policyUrl;
   el("acceptSharing").hidden = el("consent").checked;
   el("privacyPanel").hidden = false;
   el("privacyPanel").scrollIntoView();
 }
 on("readPrivacy", showPrivacy);
-on("closePrivacy", () => { el("privacyPanel").hidden = true; });
+on("closePrivacy", () => { el("privacyPanel").hidden = true; window.cancelPendingChat?.(); });
 on("policyLink", () => native("open", {url: privacyInfo.policyUrl}));
 on("acceptSharing", async () => {
   await native("consent", {allow: true, version: privacyInfo.version});
   el("consent").checked = true;
   el("privacyPanel").hidden = true;
+  if (tab === "chat") await window.resumePendingChat?.();
 });
 el("consent").onchange = async () => {
   try {
+    if (!el("consent").checked) window.endChatCall?.();
     if (el("consent").checked && !demo) {
       el("consent").checked = false;
       await showPrivacy();
     } else {
-      await native("consent", {allow: el("consent").checked});
+      const allowed = el("consent").checked;
+      if (!allowed && document.body.classList.contains("phone-chat")) window.clearPhoneThread?.();
+      const result = await native("consent", {allow: allowed});
+      if (!allowed && result?.session) session = result.session;
+      if (el("consent").checked && tab === "chat") await window.resumePendingChat?.();
     }
   } catch (e) { el("consent").checked = false; status(e.message); }
 };
@@ -299,7 +319,7 @@ on("draft", async () => {
     history: [],
   });
   if (day !== selected || version !== diaryVersion) return;
-  el("diary").value = result.text;
+  el("diary").value = coachText(result.text);
   remember();
   status(
     demo
@@ -347,7 +367,7 @@ function renderHabits() {
   const active = habits.find((h) => !h.closed);
   el("activeHabit").textContent = active
     ? active.title +
-      " · " +
+       "\n" +
       active.start +
       "부터 " +
       active.days.length +
@@ -361,10 +381,10 @@ function renderHabits() {
       item(
         el("pastHabits"),
         h.title +
-          " · " +
+           "\n" +
           h.days.length +
           "/7일 완료" +
-          (h.summary ? " · " + h.summary : ""),
+          (h.summary ?  "\n" + h.summary : ""),
       ),
     );
   el("repeatHabit").hidden = !!active || !closed.length;
@@ -469,7 +489,7 @@ on("sendVoice", async () => {
     timer = setTimeout(() => {
       stopVoice(false);
       status(
-        "3분이 지났어요. 내 발언을 일기로 옮기거나 대화를 끝낼 수 있어요.",
+        "3분이 지났어요. 내가 한 말을 일기로 옮기거나 대화를 끝낼 수 있어요.",
       );
       el("sendVoice").disabled = true;
     }, 180000);
@@ -480,15 +500,16 @@ on("sendVoice", async () => {
     history: turns.slice(-10),
   });
   if (epoch !== voiceEpoch) return;
-  turns.push({ role: "user", text }, { role: "assistant", text: result.text });
-  item(el("turns"), "나 · " + text);
-  item(el("turns"), "AI · " + result.text);
+  const reply = coachText(result.text);
+  turns.push({ role: "user", text }, { role: "assistant", text: reply });
+  item(el("turns"), "나\n" + text);
+  item(el("turns"), "웰코\n" + reply);
   el("utterance").value = "";
   if (result.urgent) {
     el("sendVoice").disabled = true;
     stopVoice(false);
   }
-  if (tab === "voice") await native("speak", { text: result.text });
+  if (tab === "voice") await native("speak", { text: reply });
 });
 on("silence", () => native("silence"));
 on("endVoice", async () => {
@@ -519,18 +540,18 @@ async function slots() {
     const card = item(
       target,
       slot.name +
-        " · " +
+         "\n" +
         slot.qualification +
         "\n" +
         new Date(slot.start).toLocaleString("ko-KR") +
-        (slot.mine ? " · 내 예약" : ""),
+        (slot.mine ? " (내 예약)" : ""),
     );
     for (const action of slot.mine ? ["join", "cancel"] : ["book"]) {
       const b = document.createElement("button");
       b.textContent = {
         book: "이 시간 예약",
         cancel: "예약 취소",
-        join: "통화 입장 · 재연결",
+        join: "통화 연결",
       }[action];
       card.append(b);
       b.onclick = async () => {
@@ -539,9 +560,9 @@ async function slots() {
           if (action === "book") {
             booking = { slot: slot.id, note: el("note").value.trim() };
             el("summarySlot").textContent =
-              slot.name + " · " + new Date(slot.start).toLocaleString("ko-KR");
+              slot.name +  "\n" + new Date(slot.start).toLocaleString("ko-KR");
             el("previewNote").textContent = booking.note
-              ? "상담사에게 전달할 문장 · " + booking.note
+              ?  "상담사에게 보낼 메모\n" + booking.note
               : "공유할 메모 없음";
             el("confirmSlot").hidden = false;
             el("bookSlot").focus();
@@ -580,6 +601,11 @@ on("bookSlot", async () => {
   status("예약했어요.");
 });
 on("backSlot", closePreview);
+on("careMap", () => {
+  const area = el("careArea").value.trim();
+  const query = area ? area + " 병원" : "내 근처 병원";
+  return native("open", {url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query)});
+});
 on("loadSlots", async () => {
   closePreview();
   await slots();
@@ -589,7 +615,11 @@ function showAccountDeletion() {
   el("cancelErasure").focus();
 }
 on("accountSettings", showAccountDeletion);
-on("cancelErasure", () => { el("erasePanel").hidden = true; });
+let accountOnly = false;
+on("cancelErasure", () => {
+  if (accountOnly) return native("close");
+  el("erasePanel").hidden = true;
+});
 on("confirmErasure", async () => {
   status("계정과 기록을 삭제하고 있어요.");
   await native("eraseAccount");
@@ -604,9 +634,24 @@ async function init() {
   el("mode").textContent = demo ? "합성 데모" : "";
   el("consent").checked = data.consent;
   el("date").max = iso(today);
+  if (data.privacy) {
+    accountOnly = true;
+    document.querySelector("nav").hidden = true;
+    el("journal").hidden = true;
+    for (const child of el("erasePanel").parentElement.children) child.hidden = child.id !== "erasePanel";
+    showAccountDeletion();
+    return;
+  }
   loadEntry();
-  await show("journal");
-  if (data.privacy) showAccountDeletion();
+  if (data.chatHome) {
+    if (data.chatSession) session = data.chatSession;
+    document.body.classList.add("phone-chat");
+    document.querySelector('[data-tab="chat"]').hidden = false;
+    document.querySelector('[data-tab="voice"]').hidden = true;
+    el("openVoiceJournal").hidden = false;
+    window.setupPhoneChat(data);
+  }
+  await show(data.chatHome ? "chat" : "journal");
   if (data.reviewSharing) await showPrivacy();
 }
-init().catch((e) => status(e.message));
+document.addEventListener("DOMContentLoaded", () => init().catch((e) => status(e.message)));

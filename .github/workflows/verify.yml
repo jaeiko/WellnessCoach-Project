@@ -58,6 +58,44 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - run: bash ./gradlew -PwellnessDemo=true :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug
         working-directory: android-app
+      - name: Check Wear coaching through the live-mode Android chat
+        run: bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:testDebugUnitTest --tests '*LiveWearChatTest'
+        working-directory: android-app
+      - name: Run live settings and consent screens on an Android emulator
+        working-directory: android-app
+        timeout-minutes: 20
+        run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --name wellness_ui --package "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd wellness_ui -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/wellness-emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | tr -d "\r" | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 720x1440
+          adb shell wm density 320
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          npx --yes --package firebase-tools@15.38.1 -- firebase emulators:start --only auth --project wellnesscoach-agentic-ai --config ../firebase/firebase.json > "$RUNNER_TEMP/onboarding-auth.log" 2>&1 &
+          auth_pid=$!
+          trap 'kill "$auth_pid" 2>/dev/null || true; adb emu kill || true' EXIT
+          curl --fail --silent --retry 50 --retry-all-errors --retry-delay 2 http://127.0.0.1:9191/emulator/v1/projects/wellnesscoach-agentic-ai/verificationCodes > /dev/null
+          bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:assembleDebug :app:assembleDebugAndroidTest
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -e class com.samsung.health.mysteps.SettingsNavigationTest,com.samsung.health.mysteps.SharingConsentUiTest com.samsung.health.mysteps.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/phone-ui-tests.log"
+          grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/phone-ui-tests.log"
+          python3 tools/check_chat_keyboard.py "$RUNNER_TEMP/phone-ui"
+          mkdir -p "$RUNNER_TEMP/phone-ui/thinking"
+          for n in $(seq -w 0 15); do
+            adb exec-out run-as com.samsung.health.mysteps cat "cache/thinking-frames/face-$n.png" > "$RUNNER_TEMP/phone-ui/thinking/face-$n.png"
+            test -s "$RUNNER_TEMP/phone-ui/thinking/face-$n.png"
+          done
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Wellco-Android-screens
+          path: ${{ runner.temp }}/phone-ui
+          retention-days: 14
       - name: Compile Android and Wear releases with a deployment URL
         run: bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:assembleRelease :wear:assembleRelease
         working-directory: android-app
@@ -72,10 +110,31 @@ jobs:
           test "${sdk%%.*}" -ge 26
           xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/WellnessRelease" CODE_SIGNING_ALLOWED=NO build
           release_plist="$RUNNER_TEMP/WellnessRelease/Build/Products/Release-iphoneos/WellnessCoach.app/Info.plist"
-          test "$(plutil -extract CFBundleIdentifier raw "$release_plist")" = com.wellnesscoach.mobile
-          plutil -extract FirebaseAPIKey raw "$release_plist" | grep -Eq '^AIza[A-Za-z0-9_-]{35}$'
+          python3 - "$release_plist" <<'PY'
+          import plistlib, re, sys
+          with open(sys.argv[1], "rb") as source:
+              info = plistlib.load(source)
+          assert info.get("CFBundleIdentifier") == "com.wellnesscoach.mobile", "Unexpected iPhone bundle ID"
+          assert info.get("WellnessAPIURL") == "https://wellnesscoach-api-igxanzysnq-du.a.run.app/", "Unexpected release API URL"
+          app_id = info.get("FirebasePhoneAppID")
+          schemes = [scheme for item in info.get("CFBundleURLTypes", []) for scheme in item.get("CFBundleURLSchemes", [])]
+          assert app_id == "1:1061722726981:ios:d5baafa71f938653a6f92c", f"Unexpected registered app ID: {app_id!r}"
+          assert "app-" + app_id.replace(":", "-") in schemes, f"Missing phone callback: {schemes!r}"
+          assert re.fullmatch(r"AIza[A-Za-z0-9_-]{35}", info.get("FirebaseAPIKey", "")), "Missing public Firebase client key"
+          PY
       - name: Build iPhone simulator app
         run: xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/WellnessBuild" CODE_SIGNING_ALLOWED=NO build
+      - name: Boot the iPhone and launch the packaged app before UI testing
+        timeout-minutes: 12
+        run: |
+          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for runtime,items in reversed(list(devices.items())) if ".iOS-" in runtime for d in items if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$device" -b
+          app="$RUNNER_TEMP/WellnessBuild/Build/Products/Debug-iphonesimulator/WellnessCoach.app"
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" com.wellnesscoach.mobile
+          echo "WELLNESS_SIMULATOR_UDID=$device" >> "$GITHUB_ENV"
+      - name: Exercise chat, device actions and consent races
+        run: node ios-app/tests/chat.cjs
       - name: Check bundled diary and entitlements
         run: |
           test -f "$RUNNER_TEMP/WellnessBuild/Build/Products/Debug-iphonesimulator/WellnessCoach.app/mobile-ui/index.html"
@@ -83,8 +142,7 @@ jobs:
       - name: Open diary and review a week on an iPhone
         timeout-minutes: 18
         run: |
-          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for runtime,items in reversed(list(devices.items())) if ".iOS-" in runtime for d in items if d["name"].startswith("iPhone")))')
-          xcodebuild test -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/WellnessBuild" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+          xcodebuild test -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -destination "platform=iOS Simulator,id=$WELLNESS_SIMULATOR_UDID" -derivedDataPath "$RUNNER_TEMP/WellnessBuild" -parallel-testing-enabled NO ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO
       - name: Package the tested simulator app
         run: ditto -c -k --keepParent "$RUNNER_TEMP/WellnessBuild/Build/Products/Debug-iphonesimulator/WellnessCoach.app" "$RUNNER_TEMP/WellnessCoach-iPhone-Simulator.zip"
       - uses: actions/upload-artifact@v7.0.2

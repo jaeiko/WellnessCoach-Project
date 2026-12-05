@@ -1,0 +1,4 @@
+// Registered Firebase iOS app for com.wellnesscoach.mobile.
+WELCO_FIREBASE_APP_ID = 1:1061722726981:ios:d5baafa71f938653a6f92c
+WELCO_FIREBASE_CALLBACK_SCHEME = app-1-1061722726981-ios-d5baafa71f938653a6f92c
+#include? "FirebasePhone.local.xcconfig"

@@ -22,8 +22,10 @@ fun StepsFromTodayCard(stepCount: Long?, stepGoal: Int) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Outlined.DirectionsWalk, null); Text("하루 걸음", style = MaterialTheme.typography.titleMedium) }
             Text("${String.format(Locale.KOREAN, "%,d", stepCount)} 걸음", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-            LinearProgressIndicator(progress = { stepProgress(stepCount, stepGoal) }, modifier = Modifier.fillMaxWidth().height(10.dp), trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-            Text(if (stepGoal > 0) "설정 목표 ${String.format(Locale.KOREAN, "%,d", stepGoal)}걸음 · ${(stepProgress(stepCount, stepGoal) * 100).toInt()}% 달성" else "목표가 아직 설정되지 않았어요", style = MaterialTheme.typography.bodyMedium)
+            if (stepGoal > 0) {
+                LinearProgressIndicator(progress = { stepProgress(stepCount, stepGoal) }, modifier = Modifier.fillMaxWidth().height(10.dp), trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                Text("목표 ${String.format(Locale.KOREAN, "%,d", stepGoal)}걸음의 ${(stepProgress(stepCount, stepGoal) * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }

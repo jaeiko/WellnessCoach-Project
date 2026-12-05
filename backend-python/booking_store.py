@@ -6,6 +6,7 @@ import sqlite3
 
 from fastapi import HTTPException
 from firebase_admin import firestore
+from google.api_core.exceptions import AlreadyExists
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from firebase_utils import initialize_firebase, require_active_account
@@ -80,17 +81,26 @@ class FirestoreBookings:
         ref = self.collection().document(self.document_id(slot))
 
         @firestore.transactional
-        def change(transaction):
+        def change(transaction, try_create):
             require_active_account(db, uid, transaction)
-            current = ref.get(transaction=transaction).to_dict()
-            check_change(current, uid, action, start)
+            # Competing first-time bookings should not all hold a read lock on
+            # the empty slot before asking to write it. create() grants it once.
+            if try_create and action == "book" and start > datetime.now(timezone.utc):
+                current = None
+            else:
+                current = ref.get(transaction=transaction).to_dict()
+                check_change(current, uid, action, start)
             if action == "book" and not current:
                 transaction.create(ref, {"slot": slot, "uid": uid, "note": note, "start": start,
                                          "expiresAt": start + timedelta(days=30)})
             elif action == "cancel":
                 transaction.delete(ref)
 
-        change(db.transaction())
+        try:
+            change(db.transaction(), try_create=True)
+        except AlreadyExists:
+            # Re-read the owner for an idempotent retry or an occupied slot.
+            change(db.transaction(), try_create=False)
 
     def erase_user(self, uid):
         db = initialize_firebase()

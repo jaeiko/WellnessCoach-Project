@@ -16,8 +16,8 @@ android {
     defaultConfig {
         minSdk = 30
         targetSdk = 36
-        versionName = "2.0"
-        versionCode = 2
+        versionName = "2.5.1"
+        versionCode = 19
         val demo = providers.gradleProperty("wellnessDemo").orNull == "true"
         buildConfigField("boolean", "WELLNESS_DEMO", demo.toString())
         val apiUrl = providers.gradleProperty("wellnessApiUrl").orNull ?: "http://10.0.2.2:8000/"
@@ -42,6 +42,8 @@ android {
     }
 
     sourceSets["main"].assets.srcDir("../../mobile-ui")
+    sourceSets["main"].kotlin.srcDir("../wear-link/src/main/java")
+    sourceSets["main"].res.srcDir("../wear-link/src/main/res")
 
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -79,6 +81,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation(libs.mockk)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20250517")
     testImplementation(libs.slf4j)
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation(libs.junit.ktx)
@@ -98,7 +101,10 @@ dependencies {
 
     implementation("androidx.compose.material:material-icons-extended")
 
+    implementation("org.mozilla:rhino:1.7.15.1")
     implementation(libs.gson)
+    implementation(libs.play.services.wearable)
+    implementation("androidx.health.connect:connect-client:1.1.0")
     //hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

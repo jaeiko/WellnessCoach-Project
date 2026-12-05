@@ -8,3 +8,7 @@ multi_tool_agent/*
 !multi_tool_agent/*.py
 !prompts/
 !prompts/*.txt
+!live_audio/
+!live_audio/*.html
+!live_audio/*.js
+!live_audio/*.css

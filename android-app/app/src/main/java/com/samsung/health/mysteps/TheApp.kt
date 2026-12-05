@@ -29,7 +29,7 @@ class TheApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
 
-        // Legacy shared-user uploads are cancelled. Cloud sharing requires an explicit chat action.
+        // The separate opt-in daily coach schedules work only after the user enables it.
         WorkManager.getInstance(applicationContext).cancelUniqueWork(HealthDataSyncWorker.WORK_NAME)
         if (!BuildConfig.WELLNESS_DEMO) {
             FirebaseApp.initializeApp(this)

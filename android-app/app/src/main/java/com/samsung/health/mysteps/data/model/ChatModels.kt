@@ -6,7 +6,8 @@ data class ChatRequest(
     val sessionId: String,
     val message: String,
     val healthData: Map<String, Any>? = null,
-    val observationDate: String? = null
+    val observationDate: String? = null,
+    val coachContext: com.google.gson.JsonObject? = null
 )
 
 // 서버로부터 받을 응답 모델

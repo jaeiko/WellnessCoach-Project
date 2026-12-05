@@ -4,8 +4,29 @@
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <uses-permission android:name="android.permission.health.READ_HYDRATION" />
+    <uses-permission android:name="android.permission.health.READ_NUTRITION" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <package android:name="com.google.android.apps.healthdata" />
+        <package android:name="com.sec.android.app.shealth" />
+    </queries>
     <application
         android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
@@ -17,6 +38,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PHDApp"
         android:usesCleartextTraffic="${wellnessCleartext}">
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.mealphotos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/meal_camera_paths" />
+        </provider>
         <!-- Initialization is explicit in TheApp; demo builds never initialize Firebase. -->
         <provider
             android:name="com.google.firebase.provider.FirebaseInitProvider"
@@ -31,6 +55,25 @@
                 tools:node="remove" />
         </provider>
         <activity android:name="com.samsung.health.mysteps.presentation.MindActivity" android:exported="false" />
+        <activity android:name=".presentation.NearbyCare" android:exported="false" />
+        <activity android:name=".presentation.HealthConnectionActivity" android:exported="false" />
+        <activity android:name=".presentation.DailyCoachActivity" android:exported="false" />
+        <activity android:name=".presentation.HealthPermissionRationale" android:exported="true">
+            <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" /></intent-filter>
+        </activity>
+        <activity-alias android:name=".ViewHealthPermissionUsage" android:targetActivity=".presentation.HealthPermissionRationale"
+            android:exported="true" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".background.HealthDataReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/wellness/daily/v1" />
+            </intent-filter>
+        </service>
         <activity
             android:name="com.samsung.health.mysteps.presentation.MainActivity"
             android:configChanges="orientation"

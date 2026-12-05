@@ -125,7 +125,7 @@ class MindJournalTest {
             js(scenario, "if(!el('consent').checked)el('consent').click();document.querySelector('[data-tab=voice]').click()")
             await(scenario, "el('voice').hidden===false")
             js(scenario, "el('utterance').value='오늘은 슬프지 않았다.';el('sendVoice').click()")
-            await(scenario, "el('turns').textContent.includes('AI ·')")
+            await(scenario, "el('turns').textContent.includes('웰코')")
             js(scenario, "el('toDiary').click()")
             await(scenario, "el('diary').value.includes('오늘은 슬프지 않았다.')")
             js(scenario, "el('draft').click()")

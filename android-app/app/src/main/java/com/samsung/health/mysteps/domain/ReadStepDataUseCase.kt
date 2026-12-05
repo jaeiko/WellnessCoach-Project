@@ -17,9 +17,8 @@ package com.samsung.health.mysteps.domain
 
 import com.samsung.android.sdk.health.data.error.HealthDataException
 import com.samsung.health.mysteps.data.model.StepData
-import com.samsung.health.mysteps.data.model.SleepData
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
-import java.time.LocalDateTime
 import javax.inject.Inject
 
 class ReadStepDataUseCase @Inject constructor(
@@ -30,12 +29,14 @@ class ReadStepDataUseCase @Inject constructor(
 
 ) {
     @Throws(HealthDataException::class)
-    suspend operator fun invoke(date: LocalDate): StepData {
+    suspend operator fun invoke(date: LocalDate, includeGoal: Boolean = true): StepData {
         val startTime = date.atStartOfDay()
         val endTime = startTime.plusDays(1).minusNanos(1)
-        val stepGoal = readStepGoalFromTodayUseCase(date)
         val stepCount = readStepsFromATimeRangeUseCase(startTime, endTime)
-        val stepsByHour = readHourlyStepsByTimeRangeUseCase(startTime, endTime)
+        val stepGoal = if (includeGoal) try { readStepGoalFromTodayUseCase(date) }
+            catch (e: CancellationException) { throw e } catch (_: Exception) { 0 } else 0
+        val stepsByHour = try { readHourlyStepsByTimeRangeUseCase(startTime, endTime) }
+            catch (e: CancellationException) { throw e } catch (_: Exception) { arrayListOf() }
 
         return StepData(stepCount, stepGoal, stepsByHour)
     }

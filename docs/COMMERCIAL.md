@@ -32,6 +32,20 @@ Android는 Gradle 9.9.3, Android Gradle Plugin 9.5.3, JDK 21, Firebase BoM 35.2.
 
 신규 대화·분석 기록은 작성 후, 설문은 답변 갱신 후, 예약은 상담 시작 시각 후 각각 30일 시점의 `expiresAt`을 기록한다. 정상 운영하려면 함께 제공한 TTL 정책을 실제 DB에 배포해야 한다. Firestore의 만료 삭제는 비동기로 수행되며 일반적으로 만료 후 24시간 이내에 처리된다. 과거 버전의 만료 필드 없는 문서에는 자동 적용되지 않는다. 상담 기록이나 결제 증빙에 별도 보존 의무가 있는 사업자는 출시 전에 해당 데이터와 보존 근거를 구분한다. [Firestore TTL](https://firebase.google.com/docs/firestore/ttl)
 
+## 서울 Cloud Run 배포
+
+`wellnesscoach-agentic-ai`의 결제 계정이 연결되어 있으면 프로젝트에 배포 권한이 있는 Google Cloud Shell에서 저장소 루트의 다음 명령을 실행한다.
+
+```bash
+bash deploy/seoul.sh
+```
+
+기본 보안 비밀 이름은 `wellnesscoach-gemini`다. 이미 다른 이름으로 등록한 Gemini 서버 키를 쓰려면 `GEMINI_SECRET=등록된이름 bash deploy/seoul.sh`로 실행한다. 활성 버전이 없으면 Cloud Shell의 숨김 입력으로 최초 키를 받아 Secret Manager에 저장한다. 배포는 특정 버전을 고정해 사용한다. 최초 설정에는 서비스 활성화, 서비스 계정과 역할 생성, IAM 바인딩 권한이 필요하다.
+
+서비스 이름은 `wellnesscoach-api`이고 리전은 Firestore와 같은 서울 `asia-northeast3`이다. HTTPS 입구를 공개하고 FastAPI가 사용자별 Firebase ID 토큰을 검증한다. 런타임 계정에는 Firestore 읽기·쓰기, Firebase 사용자 조회·삭제, 지정한 보안 비밀 읽기 권한을 부여한다. 이미지 빌드는 별도 계정으로 실행한다. 초기 설정은 요청 기반 과금, 최소 인스턴스 0개, 최대 2개다. 첫 요청은 컨테이너 시작을 기다릴 수 있으며, 모델과 데이터베이스 사용료 및 빌드·이미지 보관료는 따로 계산한다. [Cloud Run 요금](https://cloud.google.com/run/pricing)
+
+배포가 끝나면 서비스 URL을 출력하고 `/health`, 미인증 요청 차단, 실제 익명 사용자의 설문 저장·다른 대화방 조회, 테스트 계정 삭제를 확인한다. 합성 답변을 처리할 때 설정된 모델을 호출한다. URL만 다시 검증하려면 `python3 deploy/verify_service.py https://서비스주소.run.app`을 실행한다.
+
 ## 서버 배포
 
 1. 두 앱의 운영 프로젝트는 `wellnesscoach-agentic-ai`이며 Android 패키지는 `com.samsung.health.mysteps`, iOS 번들은 `com.wellnesscoach.mobile`이다. 운영자가 Firebase 콘솔에서 확인한 데이터베이스는 서울 `asia-northeast3`의 `(default)`이며 Standard 에디션, Firestore Native 모드다. 앱은 Firebase 익명 인증으로 시작한다. 유료 멤버십과 기기 간 복원이 필요할 때는 익명 UID에 영구 로그인 방식을 연결한다.
@@ -87,3 +101,11 @@ python migrate_bookings.py /private/bookings.db
 앱의 **계정과 기록 삭제**에서 영구 삭제 내용을 확인하고 실행한다. 서버는 삭제 요청을 먼저 기록해 뒤늦은 대화 저장과 예약을 차단한다. 예약·상담 메모와 사용자 하위 문서를 모두 지우고 마지막에 Auth 사용자를 삭제한다. 완료한 앱은 이 기기의 일기·컨디션·습관·인증 정보도 지운다. 실패할 경우 앱에서 재시도할 수 있다. 운영 환경에서는 같은 서버 이미지로 `python -m finish_deletions`를 주기적으로 실행해 배포 중 중단된 요청도 마무리한다. 완료 표식에는 1일 만료를 설정한다. 기기의 HealthKit·Samsung Health 원본이나 외부 AI 사업자의 로그는 이 삭제 범위에 포함되지 않는다. [Apple 계정 삭제 지침](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
 
 App Store Connect에는 실제 운영자의 개인정보 처리방침과 지원 연락처, 데이터 사용 신고, 앱 아이콘과 스크린샷, 심사용 서비스 접근 방법이 필요하다. HealthKit 권한과 한국어 마이크·음성 처리는 서명한 iPhone에서 확인해야 한다. 실제 제휴 상담사와 연결할 때는 자격·일정·통화 부재 절차를 검증하고, AI 대화는 웰니스 용도와 위기 대응 한계를 설명한다. 상용 출시에서는 AI 사용량 한도, 파트너 접근 권한, 백업 보존 기간을 운영자가 정한다. [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) · [Apple SDK 요구사항](https://developer.apple.com/support/upcoming-requirements/)
+
+## 휴대폰 번호 인증과 건강 앱 연결
+
+첫 실행에서 휴대폰 번호를 확인한 다음 Android는 삼성 헬스나 헬스 커넥트의 읽기 항목을 하나 이상 선택한다. iPhone은 Apple 건강 권한 화면에서 항목을 선택한다. Apple은 읽기를 거절한 상태와 읽을 값이 없는 상태를 구별해 알려주지 않는다. 이미 익명으로 로그인한 사람은 같은 사용자 ID에 번호를 연결한다. 번호가 다른 계정과 충돌하면 기존 기록을 유지한다.
+
+Cloud Shell에서 `python3 deploy/phone_setup.py`를 실행하면 연결된 Firebase 프로젝트의 SMS 설정과 iOS 앱 ID를 확인한다. 한국으로 문자 발송을 활성화하기로 정한 경우 `--enable-kr`를 사용한다. 기존 허용 국가를 유지한다. Android의 Firebase 앱 등록에는 배포 서명의 SHA-1과 SHA-256을 등록한다. iPhone은 등록된 `com.wellnesscoach.mobile`의 공개 앱 ID가 빌드 설정에 들어 있다. 앱 등록을 교체할 경우 같은 체크아웃에서 `python3 deploy/phone_setup.py --from-plist GoogleService-Info.plist`를 실행해도 된다. 실기기에서 SMS 수신 후 링크를 마치고 같은 계정으로 재로그인해 이전 문진을 확인한다.
+
+서울 서버는 식사 사진을 기존 채팅 프로젝트의 Vertex AI에 전달한다. 음성은 같은 서버에서 1회용 연결 코드를 확인한 뒤 Vertex AI Gemini 3.8 Live로 중계한다. Cloud Run과 Firestore는 서울이며 음성 모델의 위치는 `WELLNESS_VERTEX_LIVE_LOCATION`에서 정한다. 앱은 해당 지역과 전송 항목을 설명한 다음 동의를 받는다. [Vertex AI 실시간 음성](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/live-api)

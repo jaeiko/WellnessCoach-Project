@@ -75,6 +75,65 @@ class WellnessFlows(unittest.TestCase):
         self.chat("7시간 잤어요", date=day)
         self.assertEqual(saved["u", day]["answer"], "7시간 잤어요")
 
+    def test_attaching_a_date_or_partial_records_does_not_replace_a_question(self):
+        manager = self.client.app.state.manager
+        for message in ("3분 동안 조용히 쉴 방법 하나만 추천해 줘.", "내일 8시 물병 알림 제목 하나만 줘.",
+                        "수면은 빼고 걸음만 분석해줘."):
+            with self.subTest(message=message), patch.object(manager, "send_message_for_api",
+                                                              wraps=manager.send_message_for_api) as model:
+                data = {"date": "2026-12-04", "exercise_data": [{"stats": {"total_steps": 3150}}]}
+                result = self.client.post("/chat", json={"userId": "u", "sessionId": "a", "message": message,
+                                                          "healthData": data})
+                self.assertEqual(result.status_code, 200)
+                model.assert_awaited_once_with(message, data, "u", "a")
+                self.assertNotIn("1. 어젯밤", result.json()["chatResponse"])
+        self.assertFalse(manager.surveys)
+
+    def test_declining_closes_the_pending_survey_but_not_the_conversation(self):
+        manager = self.client.app.state.manager
+        self.chat("오늘 내 기록 분석해줘")
+        message = "설문에는 답하지 않을게. 이 문장은 설문에 저장하지 말고 눈을 1분 쉬는 방법을 추천해 줘."
+        with patch.object(manager, "send_message_for_api", wraps=manager.send_message_for_api) as model:
+            response = self.chat(message)
+            self.assertEqual(model.await_args.args[0], message)
+            self.assertNotIn("survey_self_report", model.await_args.args[1])
+            self.assertNotIn("반영했어요", response)
+        self.chat("오늘은 6시간 잤어요")
+        self.assertNotIn("지난 답변:", self.chat("설문 다시 보기", session="b"))
+        self.assertIn("반영했어요", self.chat("오늘은 6시간 잤어요", session="b"))
+
+    def test_question_with_a_duration_does_not_become_a_pending_answer(self):
+        self.chat("기록 분석해줘")
+        self.chat("5분 눈을 쉴 방법 한 가지만 추천해 줘.")
+        self.chat("설문 답변 수정 방법이 궁금해요.")
+        self.chat("지금은 다른 이야기를 하고 싶어요.")
+        self.assertNotIn("지난 답변:", self.chat("설문 다시 보기"))
+        self.assertIn("반영했어요", self.chat("6시간 30분"))
+
+    def test_skipping_again_keeps_the_previous_answer_and_does_not_share_it(self):
+        manager = self.client.app.state.manager
+        self.chat("설문 답변: 낮에 4시간 잤어요.")
+        self.chat("설문 다시 보기")
+        with patch.object(manager, "send_message_for_api", wraps=manager.send_message_for_api) as model:
+            self.chat("설문은 건너뛰어 줘. 오늘 들을 음악을 추천해 줘.")
+            self.assertTrue(model.await_args.args[1]["survey_already_shown"])
+            self.assertNotIn("survey_self_report", model.await_args.args[1])
+            model.reset_mock()
+            self.assertIn("건너뛸게요", self.chat("설문 건너뛰기"))
+            model.assert_not_called()
+        self.chat("6시간 잤어요")
+        self.assertIn("지난 답변: 낮에 4시간 잤어요.", self.chat("설문 다시 보기", session="b"))
+
+    def test_editing_a_daily_answer_persists_only_the_replacement(self):
+        original = "야간 근무 후 낮에 6시간 잤고 산책은 쉬었어요."
+        replacement = "야간 근무 후 낮에 5시간 잤고 산책은 쉬었어요."
+        self.chat("설문 답변: " + original)
+        self.assertIn("반영했어요", self.chat("설문 답변을 수정할게요. " + replacement))
+        self.assertIn("지난 답변: " + replacement, self.chat("설문 다시 보기", session="b"))
+        self.assertNotIn("지난 답변:", self.chat("설문 다시 보기", session="b", date="2026-12-05"))
+        self.chat("설문 답변 수정:", session="b")
+        self.assertEqual(self.client.app.state.manager.surveys["u", "2026-12-04"]["answer"], replacement)
+
     def test_ephemeral_reflection_and_crisis_route(self):
         data = dict(userId="u", kind="journal", text="오늘은 슬프지 않았다.")
         self.assertEqual(

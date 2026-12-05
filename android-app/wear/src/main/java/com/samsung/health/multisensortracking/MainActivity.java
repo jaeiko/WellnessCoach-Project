@@ -143,6 +143,7 @@ public class MainActivity extends Activity {
                         txtStatus.setText(R.string.StatusCompleted);
                         txtStatus.invalidate();
                         txtSpo2.setText(String.valueOf(spO2Value));
+                        DailyWatchService.onOxygenMeasured(spO2Value);
                         txtSpo2.invalidate();
                         butStart.setText(R.string.StartLabel);
                         measurementProgress.setProgress(measurementProgress.getMax(), true);

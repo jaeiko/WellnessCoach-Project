@@ -31,6 +31,12 @@ header {
   justify-content: space-between;
   color: var(--accent);
 }
+header strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+header img { border-radius: 0.5rem; }
 nav {
   display: flex;
   padding: 0 0.65rem 0.65rem;
@@ -161,3 +167,93 @@ textarea:focus-visible {
     color: var(--text);
   }
 }
+
+:root {
+  --bg: #faf8f3;
+  --card: #fffdf8;
+  --text: #272b25;
+  --line: #d9d8cd;
+  --accent: #34594b;
+  --muted: #566052;
+  --mine: #e4ebde;
+  --bar: rgb(255 253 248 / 88%);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1e19; --card: #242822; --text: #eeeae0; --line: #45483e;
+    --accent: #a8c9b6; --muted: #b7bdb0; --mine: #304538; --bar: rgb(36 40 34 / 91%);
+  }
+}
+[hidden] { display: none !important; }
+.phone-chat header, .phone-chat nav {
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.phone-chat header { min-height: 3.8rem; padding: .35rem 1rem; box-sizing: border-box; border-bottom: 1px solid var(--line); }
+.phone-chat header strong { color: var(--text); font-size: 1.16rem; letter-spacing: -.04em; }
+#chatTools { display: flex; align-items: center; gap: .3rem; }
+#chatTools button { min-height: 42px; padding: .3rem .7rem; border: 0; background: transparent; font-size: .85rem; }
+#chatTools #callToggle { background: var(--mine); border-radius: 999px; font-weight: 650; }
+.phone-chat nav { padding: .2rem .5rem; border-bottom: 1px solid var(--line); }
+.phone-chat nav button { min-height: 42px; border-radius: 0; color: var(--muted); }
+.phone-chat nav button[aria-current=true] { color: var(--accent); background: transparent; box-shadow: inset 0 -2px var(--accent); }
+body.chat-open { display: flex; flex-direction: column; height: var(--chat-height, 100dvh); overflow: hidden; }
+.chat-open header, .chat-open nav, .chat-open main { width: min(100%, 46rem); flex-shrink: 0; }
+.chat-open main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; position: relative; }
+.chat-open #chat { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
+#callBar { display: flex; align-items: center; justify-content: space-between; padding-inline: 1rem; }
+#callState { color: var(--accent); font-weight: 600; }
+#callState:not(:empty) { padding: .5rem 0; }
+#chatWelcome { margin: 0 0 auto; padding: clamp(.6rem, 3vh, 1.5rem) 1.1rem .7rem; overflow-y: auto; }
+#chatWelcome h1 { font-size: clamp(1.6rem, 6vw, 2.1rem); letter-spacing: -.05em; margin: 0 0 .7rem; }
+.chat-prompts { display: flex; flex-wrap: wrap; gap: .45rem; }
+.chat-prompts button { background: transparent; border-radius: 13px; font-size: .9rem; }
+#chatHistory { flex: 1; min-height: 0; overflow: auto; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .9rem; }
+#chatHistory:empty { display: none; }
+.chat-line { flex: none; max-width: 88%; line-height: 1.65; word-break: break-word; white-space: pre-wrap; }
+.from-coach { align-self: flex-start; }
+.from-me { align-self: flex-end; background: var(--mine); border-radius: 18px 18px 5px 18px; padding: .55rem .9rem; }
+.chat-line button { display: block; margin-top: .4rem; color: var(--accent); }
+#chatComposer { display: flex; align-items: center; flex: none; gap: .5rem; padding: .55rem .8rem max(.55rem, env(safe-area-inset-bottom)); background: var(--bar); border-top: 1px solid var(--line); }
+#chatInput { flex: 1; min-width: 0; min-height: 44px; border-radius: 18px; margin: 0; background: var(--card); }
+#chatSend { border-radius: 18px; padding: .5rem .9rem; }
+.chat-open aside { display: none; }
+.chat-options-open aside { display: block; position: absolute; inset: 0; margin: 0; padding: 1.1rem; background: var(--card); overflow: auto; z-index: 1; border-radius: 0; }
+.chat-open #status { margin: 0; padding: 0 .8rem; background: var(--card); }
+.chat-open #status:empty { display: none; }
+@media (max-width: 375px) {
+  .phone-chat #mode { font-size: .68rem; }
+  #chatTools button { padding-inline: .45rem; }
+}
+
+.chat-open.chat-typing nav { display: none; }
+
+#chatHealthCard { display: flex; flex-direction: column; gap: .15rem; align-items: flex-start; color: var(--text);
+  margin-top: .75rem; width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .9rem 0; background: transparent; }
+#chatHealthPreview { font-size: .85rem; color: var(--muted); }
+@media (max-height: 440px) { .chat-typing #chatHealthCard { display: none; } }
+
+.corgi-intro { display: flex; align-items: center; gap: .7rem; }
+.corgi-intro img { object-fit: contain; }
+.corgi-intro h1 { margin: 0; }
+.chat-speaker { display: flex; align-items: center; gap: .35rem; color: var(--accent); font-size: .8rem; font-weight: 600; }
+
+#chatThinking { display: flex; align-items: center; flex-shrink: 0; gap: .5rem; padding: .35rem 1rem; color: var(--muted); font-size: .86rem; }
+#chatThinking img { object-fit: contain; transform-origin: 50% 78%; animation: corgi-think 2s ease-in-out infinite; }
+.thought-dots { display: flex; gap: 3px; }
+.thought-dots i { width: 4px; height: 4px; border-radius: 100%; background: var(--accent); animation: corgi-dot 2s ease-in-out infinite; }
+.thought-dots i:nth-child(2) { animation-delay: .2s; }
+.thought-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes corgi-think { 0%, 100% { transform: rotate(0); } 25% { transform: translateY(-2px) rotate(9deg); } 75% { transform: translateY(-2px) rotate(-9deg); } }
+@keyframes corgi-dot { 0%, 55%, 100% { transform: translateY(0); opacity: .55; } 25% { transform: translateY(-3px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #chatThinking img, .thought-dots i { animation: none; } }
+
+.practice-options { display:flex; flex-wrap:wrap; gap:.25rem .45rem; margin-top:.45rem; }
+.practice-options button { min-height:44px; margin:0; padding:.3rem .7rem; }
+
+#practiceCheckin { flex:none; border-top:1px solid var(--line); padding:.4rem 1rem; font-size:.88rem; }
+#practiceCheckin .practice-options { margin:0; }
+.chat-typing #practiceCheckin { display:none; }
+
+#mealChoices{padding:.5rem 1rem;background:var(--panel,Canvas);color:CanvasText}#mealChoices[hidden]{display:none}#mealChoices p{margin:.2rem 0 .55rem}#mealChoices label{position:relative;display:inline-block;margin-right:.6rem;padding:.35rem .6rem;border:1px solid currentColor;border-radius:.6rem;overflow:hidden}#mealChoices input{position:absolute;inset:0;opacity:0;width:100%}#chatComposer #mealOpen{flex:0 0 auto;padding:.35rem .6rem;min-height:44px}
