@@ -20,7 +20,7 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>FirebasePhoneAppID</key><string>$(WELCO_FIREBASE_APP_ID)</string>
 	<key>CFBundleURLTypes</key>
-	<array><dict><key>CFBundleURLSchemes</key><array><string>app-$(WELCO_FIREBASE_APP_ID:rfc1034identifier)</string></array></dict></array>
+	<array><dict><key>CFBundleURLSchemes</key><array><string>$(WELCO_FIREBASE_CALLBACK_SCHEME)</string></array></dict></array>
 	<key>FirebaseAPIKey</key>
 	<string>$(FIREBASE_API_KEY:default=AIzaSyCbUCvjnnMWAAzuJC0gQoSdhHAYEm6KTaE)</string>
 	<key>LSRequiresIPhoneOS</key>

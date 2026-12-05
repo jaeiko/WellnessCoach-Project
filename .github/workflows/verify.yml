@@ -110,11 +110,18 @@ jobs:
           test "${sdk%%.*}" -ge 26
           xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/WellnessRelease" CODE_SIGNING_ALLOWED=NO build
           release_plist="$RUNNER_TEMP/WellnessRelease/Build/Products/Release-iphoneos/WellnessCoach.app/Info.plist"
-          test "$(plutil -extract CFBundleIdentifier raw "$release_plist")" = com.wellnesscoach.mobile
-          test "$(plutil -extract WellnessAPIURL raw "$release_plist")" = "https://wellnesscoach-api-igxanzysnq-du.a.run.app/"
-          test "$(plutil -extract FirebasePhoneAppID raw "$release_plist")" = "1:1061722726981:ios:d5baafa71f938653a6f92c"
-          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$release_plist")" = "app-1-1061722726981-ios-d5baafa71f938653a6f92c"
-          plutil -extract FirebaseAPIKey raw "$release_plist" | grep -Eq '^AIza[A-Za-z0-9_-]{35}$'
+          python3 - "$release_plist" <<'PY'
+          import plistlib, re, sys
+          with open(sys.argv[1], "rb") as source:
+              info = plistlib.load(source)
+          assert info.get("CFBundleIdentifier") == "com.wellnesscoach.mobile", "Unexpected iPhone bundle ID"
+          assert info.get("WellnessAPIURL") == "https://wellnesscoach-api-igxanzysnq-du.a.run.app/", "Unexpected release API URL"
+          app_id = info.get("FirebasePhoneAppID")
+          schemes = [scheme for item in info.get("CFBundleURLTypes", []) for scheme in item.get("CFBundleURLSchemes", [])]
+          assert app_id == "1:1061722726981:ios:d5baafa71f938653a6f92c", f"Unexpected registered app ID: {app_id!r}"
+          assert "app-" + app_id.replace(":", "-") in schemes, f"Missing phone callback: {schemes!r}"
+          assert re.fullmatch(r"AIza[A-Za-z0-9_-]{35}", info.get("FirebaseAPIKey", "")), "Missing public Firebase client key"
+          PY
       - name: Build iPhone simulator app
         run: xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/WellnessBuild" CODE_SIGNING_ALLOWED=NO build
       - name: Boot the iPhone and launch the packaged app before UI testing

@@ -80,7 +80,8 @@ def write_ios_config(app_id):
     if not isinstance(app_id, str) or not re.fullmatch(r"1:[0-9]+:ios:[0-9a-fA-F]+", app_id):
         raise ValueError("Unexpected Firebase iOS app ID")
     path = Path(__file__).resolve().parents[1] / "ios-app" / "FirebasePhone.local.xcconfig"
-    path.write_text("WELCO_FIREBASE_APP_ID = " + app_id + "\n", encoding="utf-8")
+    scheme = "app-" + app_id.replace(":", "-")
+    path.write_text(f"WELCO_FIREBASE_APP_ID = {app_id}\nWELCO_FIREBASE_CALLBACK_SCHEME = {scheme}\n", encoding="utf-8")
     print("Wrote the public iOS app ID to", path.name)
 
 

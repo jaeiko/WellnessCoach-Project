@@ -25,8 +25,7 @@ import java.util.concurrent.TimeUnit
 internal fun normalizedPhone(raw: String): String? {
     val text = raw.trim().replace(Regex("[ ()-]"), "")
     val number = if (text.startsWith("010")) "+82" + text.drop(1) else text
-    val pattern = if (number.startsWith("+82")) Regex("\\+8210[0-9]{8}") else Regex("\\+[1-9][0-9]{7,14}")
-    return number.takeIf(pattern::matches)
+    return number.takeIf { Regex("\\+8210[0-9]{8}").matches(it) }
 }
 
 private fun phoneError(error: Exception): String = when {
@@ -74,7 +73,7 @@ fun FirstRun(activity: Activity, phoneVerified: Boolean, healthGranted: Boolean,
         }
     }
     fun request() {
-        val valid = normalizedPhone(number) ?: run { error = "휴대폰 번호를 확인해 주세요. 해외 번호는 국가번호도 입력해 주세요."; return }
+        val valid = normalizedPhone(number) ?: run { error = "010으로 시작하는 한국 휴대폰 번호를 입력해 주세요."; return }
         val attempt = ++revision
         busy = true; error = ""; code = ""
         auth.setLanguageCode("ko")
@@ -111,7 +110,7 @@ fun FirstRun(activity: Activity, phoneVerified: Boolean, healthGranted: Boolean,
                 if (healthGranted) Button(onClick={finish(true)}) { Text("채팅 시작") }
                 if (!healthGranted) Text("원하는 항목 하나를 허용하면 채팅을 시작할 수 있어요. 기록 전송은 따로 선택해요.")
             } else {
-                Text("인증 문자를 받으면 같은 번호로 다시 로그인할 수 있어요. Google Firebase가 인증과 부정 사용 방지를 위해 번호를 처리해요.")
+                Text("한국 휴대폰 번호로 인증 문자를 보내요. 다음에도 같은 번호로 로그인할 수 있어요. Google Firebase가 인증과 부정 사용 방지를 위해 번호를 처리해요.")
                 OutlinedTextField(value=number,onValueChange={number=it.take(25)},label={Text("휴대폰 번호")},
                     placeholder={Text("010 1234 5678")},enabled=verificationId==null && !busy,singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
                 if (verificationId != null) {

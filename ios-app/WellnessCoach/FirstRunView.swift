@@ -17,8 +17,7 @@ struct FirstRunView: View {
     private var normalized: String? {
         let stripped = number.components(separatedBy: CharacterSet(charactersIn:" ()-")).joined()
         let candidate = stripped.hasPrefix("010") ? "+82"+String(stripped.dropFirst()) : stripped
-        let pattern = candidate.hasPrefix("+82") ? #"^\+8210[0-9]{8}$"# : #"^\+[1-9][0-9]{7,14}$"#
-        return candidate.range(of:pattern,options:.regularExpression) != nil ? candidate : nil
+        return candidate.range(of:#"^\+8210[0-9]{8}$"#, options:.regularExpression) != nil ? candidate : nil
     }
     private func loadIdentity() async {
         do {
@@ -78,7 +77,7 @@ struct FirstRunView: View {
                     Text("웰시코기").font(.headline).foregroundStyle(.secondary)
                     Text(uid == nil ? "휴대폰 번호로 시작해요" : "Apple 건강을 연결할까요?").font(.title.bold())
                     if uid == nil {
-                        Text("인증 문자를 받으면 같은 번호로 다시 로그인할 수 있어요. Google Firebase가 인증과 부정 사용 방지를 위해 번호를 처리해요.")
+                        Text("한국 휴대폰 번호로 인증 문자를 보내요. 다음에도 같은 번호로 로그인할 수 있어요. Google Firebase가 인증과 부정 사용 방지를 위해 번호를 처리해요.")
                         TextField("휴대폰 번호",text:$number).keyboardType(.phonePad).textContentType(.telephoneNumber).textFieldStyle(.roundedBorder).disabled(verification != nil || busy)
                         if verification == nil {
                             Button("인증 문자 받기"){Task{await send()}}.buttonStyle(.borderedProminent).disabled(busy || normalized==nil)
