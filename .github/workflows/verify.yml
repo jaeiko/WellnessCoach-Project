@@ -61,6 +61,36 @@ jobs:
       - name: Check Wear coaching through the live-mode Android chat
         run: bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:testDebugUnitTest --tests '*LiveWearChatTest'
         working-directory: android-app
+      - name: Run live settings and consent screens on an Android emulator
+        working-directory: android-app
+        timeout-minutes: 20
+        run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --name wellness_ui --package "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd wellness_ui -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/wellness-emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | tr -d "\r" | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell wm size 720x1440
+          adb shell wm density 320
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:assembleDebug :app:assembleDebugAndroidTest
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -e class com.samsung.health.mysteps.SettingsNavigationTest,com.samsung.health.mysteps.SharingConsentUiTest com.samsung.health.mysteps.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/phone-ui-tests.log"
+          grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/phone-ui-tests.log"
+          mkdir -p "$RUNNER_TEMP/phone-ui"
+          for screen in chat-home chat-map chat-keyboard; do
+            adb exec-out run-as com.samsung.health.mysteps cat "files/$screen.png" > "$RUNNER_TEMP/phone-ui/$screen.png"
+            test -s "$RUNNER_TEMP/phone-ui/$screen.png"
+          done
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Meonjeobom-Android-screens
+          path: ${{ runner.temp }}/phone-ui
+          retention-days: 14
       - name: Compile Android and Wear releases with a deployment URL
         run: bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:assembleRelease :wear:assembleRelease
         working-directory: android-app

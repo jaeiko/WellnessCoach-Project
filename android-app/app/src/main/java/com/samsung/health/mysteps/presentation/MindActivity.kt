@@ -6,9 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -18,7 +15,6 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import com.samsung.android.sdk.health.data.HealthDataStore
 import com.samsung.health.mysteps.BuildConfig
 import com.samsung.health.mysteps.data.UserIdentity
 import com.samsung.health.mysteps.data.DailyCoachStore
@@ -44,24 +40,22 @@ import javax.inject.Inject
 class MindActivity : ComponentActivity() {
     @Inject lateinit var identity: UserIdentity
     @Inject lateinit var dailyStore: DailyCoachStore
-    @Inject lateinit var stepData: ReadStepDataUseCase
-    @Inject lateinit var sleepData: ReadSleepDataUseCase
-    @Inject lateinit var permissions: ArePermissionsGrantedUseCase
-    @Inject lateinit var healthStore: HealthDataStore
+    @Inject lateinit var history: HealthHistory
+    private var healthReturn: CompletableDeferred<Unit>? = null
+    private val healthScreen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { healthReturn?.complete(Unit) }
     private lateinit var web: WebView
     private val journal by lazy { getSharedPreferences("mind_journal", Context.MODE_PRIVATE) }
     private val checkins by lazy { getSharedPreferences("local_checkins", Context.MODE_PRIVATE) }
     private val client = OkHttpClient.Builder().callTimeout(60, TimeUnit.SECONDS).build()
     private var mic: CompletableDeferred<Boolean>? = null
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { mic?.complete(it) }
-    private var recognition: SpeechRecognizer? = null
-    private var recording: CompletableDeferred<String>? = null
+    private val input by lazy { ConversationAudio(this) }
     private var speech: TextToSpeech? = null
     private var speechReady = false
     private val storageLock = Mutex()
     private var erasing = false
     private val origin = "https://appassets.androidplatform.net/"
-    private val documents = mapOf("index.html" to "text/html", "wellness.css" to "text/css", "wellness.js" to "application/javascript")
+    private val documents = mapOf("index.html" to "text/html", "wellness.css" to "text/css", "wellness.js" to "application/javascript", "conversation.js" to "application/javascript", "brand.webp" to "image/webp")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,8 +138,14 @@ class MindActivity : ComponentActivity() {
                     .put("privacy", intent.getBooleanExtra("privacy", false))
                     .put("consent", identity.sharingAllowed).put("demo", BuildConfig.WELLNESS_DEMO)
             }
+            "close" -> finish()
             "week" -> return week(LocalDate.parse(data.getString("end")))
-            "health" -> if (!BuildConfig.WELLNESS_DEMO) healthStore.requestPermissions(Permissions.PERMISSIONS, this)
+            "health" -> if (!BuildConfig.WELLNESS_DEMO && healthReturn == null) {
+                val back = CompletableDeferred<Unit>()
+                healthReturn = back
+                try { healthScreen.launch(Intent(this, HealthConnectionActivity::class.java)); back.await() }
+                finally { healthReturn = null }
+            }
             "saveDay" -> {
                 val day = LocalDate.parse(data.getString("date")).toString()
                 val entry = data.optJSONObject("entry")
@@ -157,6 +157,8 @@ class MindActivity : ComponentActivity() {
                     if (erasing) throw MindError("계정 삭제를 처리하고 있어요.")
                     if (!withContext(Dispatchers.IO) { editor.commit() }) throw MindError("일기를 저장하지 못했어요. 다시 시도해주세요.")
                 }
+                val guide = dailyStore.settings.value
+                if (day == LocalDate.now().toString() && guide.automatic && guide.checkins) DailyCoachWorker.onActivity(this)
             }
             "habits" -> journal.edit().putString("habits", data.getJSONArray("items").toString()).apply()
             "disclosure" -> return withContext(Dispatchers.IO) {
@@ -172,7 +174,7 @@ class MindActivity : ComponentActivity() {
             }
             "api" -> return api(data)
             "record" -> return JSONObject().put("text", dictate())
-            "stopRecord" -> if (data.optBoolean("cancel")) recording?.complete("") else recognition?.stopListening()
+            "stopRecord" -> input.stopListening(data.optBoolean("cancel"))
             "silence" -> speech?.stop()
             "speak" -> if (speechReady) {
                 speech?.language = Locale.KOREAN
@@ -190,22 +192,23 @@ class MindActivity : ComponentActivity() {
 
     private suspend fun week(end: LocalDate): JSONArray {
         val demo = BuildConfig.WELLNESS_DEMO
-        val allowed = !demo && runCatching { permissions() }.getOrDefault(false)
+        val access = if (demo) HistoryAccess() else history.access()
         val persona = intent.getStringExtra("persona")
         val rows = JSONArray()
         for (i in 6 downTo 0) {
             val day = end.minusDays(i.toLong())
+            val record = if (access.any) history.day(day, access) else null
             val count = when {
                 demo && persona == "신규 사용자" -> null
                 demo && persona == "0걸음" -> 0L
                 demo -> 4280L + day.dayOfMonth * 37L
-                allowed -> stepData(day).count
+                record != null -> record.steps.count
                 else -> null
             }
             val sleep = when {
                 demo && persona in listOf("신규 사용자", "수면 미기록") -> null
                 demo -> 427
-                allowed -> sleepData(day)?.totalSleepMinutes
+                record != null -> record.sleep?.totalSleepMinutes
                 else -> null
             }
             rows.put(JSONObject().put("date", day.toString()).put("steps", count ?: JSONObject.NULL)
@@ -239,9 +242,7 @@ class MindActivity : ComponentActivity() {
     }
 
     private suspend fun dictate(): String {
-        if (android.os.Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
-            throw MindError("기기 내 한국어 음성 인식을 사용할 수 없어요. 직접 입력해주세요.")
-        if (recording != null || mic != null) throw MindError("마이크를 준비하고 있어요.")
+        if (mic != null) throw MindError("마이크를 준비하고 있어요.")
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             val granted = CompletableDeferred<Boolean>()
             mic = granted
@@ -249,39 +250,15 @@ class MindActivity : ComponentActivity() {
                 if (!granted.await()) throw MindError("마이크 권한을 허용하거나 직접 입력해주세요.")
             } finally { mic = null }
         }
-        val result = CompletableDeferred<String>()
-        recording = result
-        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-        recognition = recognizer
-        try {
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onResults(bundle: Bundle) {
-                    result.complete(bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
-                }
-                override fun onError(error: Int) { result.completeExceptionally(MindError("음성을 인식하지 못했어요. 다시 말하거나 직접 입력해주세요.")) }
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR"))
-            val stop = lifecycleScope.launch { delay(60000); recognizer.stopListening() }
-            try { return withTimeoutOrNull(65000) { result.await() } ?: throw MindError("녹음 시간이 끝났어요. 다시 시도해주세요.") }
-            finally { stop.cancel() }
-        } finally { recognizer.destroy(); recognition = null; recording = null }
+        return input.listen()
     }
 
     override fun onStop() {
-        recording?.complete(""); recognition?.cancel(); speech?.stop()
+        input.stop(); speech?.stop()
         super.onStop()
     }
     override fun onDestroy() {
-        web.removeJavascriptInterface("Wellness"); web.destroy(); speech?.shutdown()
+        input.close(); web.removeJavascriptInterface("Wellness"); web.destroy(); speech?.shutdown()
         super.onDestroy()
     }
 }

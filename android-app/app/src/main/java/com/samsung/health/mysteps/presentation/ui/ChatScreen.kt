@@ -1,98 +1,259 @@
 package com.samsung.health.mysteps.presentation.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.samsung.health.mysteps.BuildConfig
+import com.samsung.health.mysteps.R
 import com.samsung.health.mysteps.data.model.ChatMessage
 import com.samsung.health.mysteps.data.model.Sender
+import com.samsung.health.mysteps.domain.*
+import com.samsung.health.mysteps.presentation.ConversationAudio
 import com.samsung.health.mysteps.presentation.MainViewModel
+import com.samsung.health.mysteps.presentation.NearbyCare
+import kotlinx.coroutines.*
+import java.time.*
+import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: () -> Unit) {
+fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> Unit) -> Unit, onConnect: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val messages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val sending by viewModel.isSending.collectAsStateWithLifecycle()
     val failed by viewModel.failedMessage.collectAsStateWithLifecycle()
     val sharing by viewModel.sharingAllowed.collectAsStateWithLifecycle()
-    var attachRecords by rememberSaveable { mutableStateOf(false) }
-    var attachDaily by rememberSaveable { mutableStateOf(false) }
-    val daily by viewModel.dailySettings.collectAsStateWithLifecycle()
+    val guide by viewModel.dailySettings.collectAsStateWithLifecycle()
+    val packet by viewModel.packet.collectAsStateWithLifecycle()
     val day by viewModel.selectedDate.collectAsStateWithLifecycle()
-    val useDaily = !BuildConfig.WELLNESS_DEMO && daily.receiving && day == java.time.LocalDate.now()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val demo = BuildConfig.WELLNESS_DEMO
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    var attachDay by rememberSaveable { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
-    val inputLimit = if (attachDaily && useDaily) 1600 else 4000
-    val canSend = !sending && (BuildConfig.WELLNESS_DEMO || sharing) && input.length <= inputLimit
-    fun send() { if (input.isNotBlank() && canSend) { viewModel.sendMessage(input, attachRecords, attachDaily && useDaily); input = "" } }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
-            Text("웰니스 코치", style = MaterialTheme.typography.headlineMedium)
-            Text(if (BuildConfig.WELLNESS_DEMO) "데모 응답 · 실제 AI 분석 아님" else "나의 기록에서 시작하는 작은 변화", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var notice by remember { mutableStateOf("") }
+    val live = !demo && guide.receiving && guide.chatHealth && (!attachDay || day == LocalDate.now())
+    val limit = if (live) 1600 else 4000
+    val scope = rememberCoroutineScope()
+    val audio = remember(context) { ConversationAudio(context) }
+    var call by remember { mutableStateOf<Job?>(null) }
+    var phase by remember { mutableStateOf<VoicePhase?>(null) }
+    val currentLive by rememberUpdatedState(live)
+    val currentDay by rememberUpdatedState(attachDay)
+    var records by remember { mutableStateOf(listOf<HealthReading>()) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(lifecycle, guide.receiving, guide.samsung, guide.healthConnect) {
+        records = emptyList()
+        if (guide.receiving && (guide.samsung || guide.healthConnect)) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) { records = viewModel.latestRecords(); delay(60_000) }
         }
-        if (!sharing && !BuildConfig.WELLNESS_DEMO) {
-            Card(Modifier.padding(horizontal = 20.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("메시지와 선택 날짜의 건강 기록이 코치 서버·설정한 AI 모델·Firebase로 전송돼요. 동의한 뒤 대화를 시작할 수 있어요.")
-                    Button(onClick = onReview) { Text("전송에 동의하고 시작") }
+    }
+    LaunchedEffect(lifecycle, guide.watch) {
+        if (guide.watch) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) { now = System.currentTimeMillis(); delay(10_000) }
+        }
+    }
+    fun hangUp() { call?.cancel(); audio.stop() }
+    DisposableEffect(audio) { onDispose { call?.cancel(); audio.close() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { hangUp() }
+    LaunchedEffect(sharing) { if (!sharing && !demo) hangUp() }
+    fun begin() {
+        if (call?.isActive == true) return
+        notice = ""
+        call = scope.launch {
+            try {
+                voiceConversation(audio::listen, { text ->
+                    if (text.length > if (currentLive) 1600 else 4000) error("말한 내용이 길어요. 짧게 나눠 말해 주세요.")
+                    viewModel.sendMessage(text, currentDay, currentLive)?.await()
+                }, audio::speak) { phase = it }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notice = e.message ?: "통화 연결을 확인해 주세요. 글로도 이어갈 수 있어요." }
+            finally { audio.stop(); phase = null }
+        }
+    }
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) begin()
+        else if (!granted) notice = "통화하려면 마이크를 허용해 주세요. 글로는 바로 대화할 수 있어요."
+    }
+    fun requestMic() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin()
+        else mic.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    fun toggleCall() {
+        if (phase != null) { hangUp(); return }
+        if (!sharing && !demo) onReview(::requestMic) else requestMic()
+    }
+    fun send(text: String) {
+        if (text.isBlank() || sending || phase != null || text.length > limit) return
+        if (!demo && !sharing && !CareSearch.requested(text)) {
+            input = text
+            onReview { if (viewModel.sendMessage(text.trim(), currentDay, currentLive) != null) { input = ""; notice = "" } }
+            return
+        }
+        if (viewModel.sendMessage(text.trim(), attachDay, live) != null) { input = ""; notice = "" }
+    }
+
+    val activeSuggestion = guide.suggestion.takeIf { guide.automatic && sharing && it.isNotBlank() }
+    val thread = remember(messages, activeSuggestion, guide.suggestedAt) {
+        val conversation = messages.drop(1).toMutableList()
+        if (activeSuggestion != null) conversation.add(ChatMessage(activeSuggestion, Sender.MODEL, guide.suggestedAt))
+        conversation.sortedBy { it.timestamp }
+    }
+    val list = rememberLazyListState()
+    val newest = thread.lastOrNull()
+    LaunchedEffect(newest, sending) { if (list.firstVisibleItemIndex < 2) list.scrollToItem(0) }
+    val latestWatch = packet?.takeIf { guide.watch && !it.stopped && now - it.sent in -5_000..90_000 }
+    val dataStatus = when {
+        demo -> "예시 기록"
+        !live -> "기록 연결"
+        latestWatch != null -> "워치 기록 수신 중"
+        records.isNotEmpty() -> "건강 기록 연결됨"
+        guide.checkins -> "컨디션 함께 보기"
+        else -> "기록 기다리는 중"
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().background(colors.background)) {
+        Surface(color = colors.surface.copy(alpha = 0.86f)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(11.dp), color = Color(0xFF10483F)) {
+                    Image(painterResource(R.drawable.brand_mark), null, Modifier.size(38.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("먼저봄", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { sheet = true }) { Text(dataStatus, style = MaterialTheme.typography.labelMedium) }
+                FilledTonalButton(onClick = ::toggleCall, enabled = phase != null || !sending,
+                    contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Icon(if (phase == null) Icons.Outlined.Call else Icons.Outlined.CallEnd, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp)); Text(if (phase == null) "통화" else "종료")
                 }
             }
         }
-        LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (sending) item { Text("코치가 답변을 준비하고 있어요…", style = MaterialTheme.typography.bodyMedium) }
-            items(messages.reversed()) { MessageBubble(it) }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("이렇게 시작해보세요", style = MaterialTheme.typography.labelLarge)
-                    listOf("오늘 내 기록 분석해줘", "이번 주 작은 습관을 정하고 싶어").forEach { prompt ->
-                        OutlinedButton(onClick = { viewModel.sendMessage(prompt, attachRecords, attachDaily && useDaily) }, enabled = canSend) { Text(prompt) }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
+        if (phase != null) Text(phase!!.description, Modifier.fillMaxWidth().background(colors.primaryContainer).padding(horizontal = 18.dp, vertical = 7.dp),
+            color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (thread.isEmpty()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = if (maxHeight > 320.dp) 28.dp else 8.dp),
+                    verticalArrangement = Arrangement.Center) {
+                    item {
+                        Text("오늘은 어때요?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SuggestionChip(onClick = { send("잠을 설쳤는데 오늘은 어떻게 쉴까?") }, label = { Text("잠을 설쳤어") })
+                            SuggestionChip(onClick = { send("근처 병원을 찾아줘") }, label = { Text("주변 병원 찾기") })
+                        }
+                    }
+                }
+            } else LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (sending) item { Text("답변을 쓰고 있어요.", style = MaterialTheme.typography.labelMedium) }
+                items(thread.asReversed()) { message ->
+                    val proposed = activeSuggestion != null && message.timestamp == guide.suggestedAt && message.text == activeSuggestion
+                    MessageBubble(message, proposed)
+                    if (proposed) {
+                        if (guide.careMap) TextButton(onClick = { NearbyCare.open(context, CareSearch.categoryFor(guide.goal)) }) { Text("주변 병원 지도") }
+                        if (guide.outcome.isBlank()) FlowRow {
+                            TextButton(onClick = { viewModel.respondToSuggestion(true) }) { Text("해봤어요") }
+                            TextButton(onClick = { viewModel.respondToSuggestion(false) }) { Text("이번엔 건너뛸게요") }
+                            TextButton(onClick = { send("30분 뒤에 다시 알려줘") }, enabled = phase == null && !sending) { Text("30분 뒤 알림") }
+                        } else Text("내 응답: ${guide.outcome}", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
         }
-        if (!BuildConfig.WELLNESS_DEMO) Row(verticalAlignment = Alignment.CenterVertically) {
-            if (useDaily) {
-                Checkbox(checked = attachDaily, onCheckedChange = { attachDaily = it })
-                Text("일상 코치로 묻기 · 현재 기록 사용", Modifier.weight(1f))
+        if (notice.isNotEmpty() || failed != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(notice.ifBlank { "답변을 받지 못했어요." }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            if (failed != null) TextButton(onClick = viewModel::retryMessage, enabled = !sending) { Text("다시 보내기") }
+            else IconButton(onClick = { notice = "" }) { Icon(Icons.Outlined.Close, "닫기", Modifier.size(16.dp)) }
+        }
+        Surface(color = colors.surface.copy(alpha = 0.92f)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = input, onValueChange = { if (it.length <= limit || it.length < input.length) input = it },
+                    modifier = Modifier.weight(1f), placeholder = { Text("코치에게 메시지") }, shape = RoundedCornerShape(21.dp), maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send(input) }))
+                FilledIconButton(onClick = { send(input) }, enabled = input.isNotBlank() && input.length <= limit && !sending && phase == null,
+                    modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.Send, "메시지 전송", Modifier.size(20.dp)) }
             }
-            TextButton(onClick = onDaily) { Text("워치 일상 코칭") }
         }
-        if (!(useDaily && attachDaily)) Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = attachRecords, onCheckedChange = { attachRecords = it })
-            Text("선택한 날짜의 기록으로 질문하기")
-        }
-        if (failed != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("연결하지 못했어요. 입력한 메시지를 다시 보낼 수 있어요.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = viewModel::retryMessage, enabled = !sending) { Text("재시도") }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = input, onValueChange = { if (it.length <= inputLimit || it.length < input.length) input = it }, modifier = Modifier.weight(1f),
-                label = { Text(if (input.length > inputLimit) "일상 코치 질문은 최대 1,600자예요" else "코치에게 메시지") }, shape = RoundedCornerShape(24.dp), maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }))
-            FilledIconButton(onClick = { send() }, enabled = canSend && input.isNotBlank(), modifier = Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Outlined.Send, "메시지 전송") }
+    }
+    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
+        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("함께 볼 기록", style = MaterialTheme.typography.titleLarge)
+            if (!demo && guide.receiving) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("대화와 통화에 연결한 기록 사용", Modifier.weight(1f)); Switch(guide.chatHealth, viewModel::setChatHealth)
+                }
+                val times = latestWatch?.readings?.map { it.at }.orEmpty() + records.map { it.at }
+                times.maxOrNull()?.let { at ->
+                    val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M월 d일 HH:mm"))
+                    Text("가장 최근 기록  $time", style = MaterialTheme.typography.bodySmall)
+                }
+                if (guide.automatic) TextButton(onClick = { viewModel.pauseToday(); sheet = false; notice = "오늘은 먼저 제안하지 않을게요." }) { Text("오늘은 먼저 제안받지 않기") }
+            }
+            if (!live) Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = attachDay, onCheckedChange = { attachDay = it })
+                Text("${day.monthValue}월 ${day.dayOfMonth}일 걸음과 수면 첨부")
+            }
+            if (!demo) {
+                TextButton(onClick = { sheet = false; onConnect() }) { Text(if (state.access.any) "삼성 헬스 연결 관리" else "삼성 헬스 연결") }
+                TextButton(onClick = { sheet = false; onDaily() }) { Text("건강 가이드와 워치 설정") }
+            }
+            TextButton(onClick = { sheet = false; NearbyCare.open(context) }) { Text("주변 병원 지도") }
+            if (!demo && !sharing) TextButton(onClick = { sheet = false; onReview {} }) { Text("전송 동의 보기") }
         }
     }
 }
 
 @Composable
-fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(message: ChatMessage, proposed: Boolean) {
+    val context = LocalContext.current
     val user = message.sender == Sender.USER
+    val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
-        Text(if (user) "나" else "웰니스 코치", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(6.dp))
-        Surface(shape = RoundedCornerShape(20.dp), color = if (user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
-            Text(message.text, Modifier.widthIn(max = 500.dp).padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+        if (proposed) Text("먼저봄이 먼저 건넨 제안", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.CenterEnd else Alignment.CenterStart) {
+        Surface(Modifier.widthIn(max = minOf(560.dp, maxWidth * if (user) 0.83f else 0.94f)),
+            shape = RoundedCornerShape(18.dp),
+            color = if (user) colors.primaryContainer else Color.Transparent) {
+            Text(message.text, Modifier.padding(horizontal = if (user) 14.dp else 3.dp, vertical = if (user) 10.dp else 3.dp),
+                style = MaterialTheme.typography.bodyLarge)
+        }
+        }
+        message.nearbyCategory?.let { category ->
+            OutlinedButton(onClick = { NearbyCare.open(context, category) }) { Text("주변 병원 지도") }
         }
     }
 }

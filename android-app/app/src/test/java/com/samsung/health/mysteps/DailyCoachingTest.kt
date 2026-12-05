@@ -13,6 +13,16 @@ class DailyCoachingTest {
     private val minute = 60_000L
     private val hour = DailyCoaching.HOUR
 
+    @Test fun requestedReminderFollowsOnlyTheSameUnansweredSuggestion() {
+        val current = com.samsung.health.mysteps.data.DailySettings(true, true, false, "", "잠깐 쉬어요", 0L, suggestedAt = 50L)
+        val worker = com.samsung.health.mysteps.background.SuggestionReminder
+        assertTrue(worker.shouldDeliver(current, 50, 100))
+        assertFalse(worker.shouldDeliver(current.copy(outcome = "해봤어요"), 50, 100))
+        assertFalse(worker.shouldDeliver(current.copy(pausedUntil = 110), 50, 100))
+        assertFalse(worker.shouldDeliver(current.copy(automatic = false), 50, 100))
+        assertFalse(worker.shouldDeliver(current, 40, 100))
+    }
+
     @Test fun wirePreservesZeroAndStampsWhileFilteringInvalidAndExpiredSamples() {
         val zero = WatchReading(WatchMetric.SESSION_STEPS, 0.0, now)
         val past = WatchReading(WatchMetric.HEART, 73.0, now - minute)

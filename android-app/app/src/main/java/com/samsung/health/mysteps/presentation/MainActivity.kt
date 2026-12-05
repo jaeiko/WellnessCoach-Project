@@ -13,43 +13,59 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
-import com.samsung.android.sdk.health.data.HealthDataStore
+import com.samsung.health.mysteps.data.UserIdentity
+import com.samsung.health.mysteps.data.api.ChatApiService
 import com.samsung.health.mysteps.BuildConfig
-import com.samsung.health.mysteps.domain.Permissions
+import com.samsung.health.mysteps.background.DailyCoachWorker
 import com.samsung.health.mysteps.presentation.ui.*
 import com.samsung.health.mysteps.presentation.ui.theme.PhoneAppTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    companion object { const val OPEN_CHAT = "com.samsung.health.mysteps.OPEN_CHAT" }
+    private var openChatRequest by mutableIntStateOf(0)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == OPEN_CHAT) openChatRequest++
+    }
+
     private val viewModel: MainViewModel by viewModels()
-    @Inject lateinit var healthDataStore: HealthDataStore
+    @Inject lateinit var identity: UserIdentity
+    @Inject lateinit var api: ChatApiService
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            var showSharing by rememberSaveable { mutableStateOf(false) }
+            var afterSharing by remember { mutableStateOf<(() -> Unit)?>(null) }
+            val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             val state by viewModel.state.collectAsStateWithLifecycle()
+            val guide by viewModel.dailySettings.collectAsStateWithLifecycle()
             val days by viewModel.weekDays.collectAsStateWithLifecycle()
             val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-            val chatVisible by viewModel.isChatVisible.collectAsStateWithLifecycle()
             var tab by rememberSaveable { mutableIntStateOf(0) }
-            val activeTab = if (chatVisible) 1 else tab
+            LaunchedEffect(openChatRequest) { if (openChatRequest > 0) tab = 0 }
+            val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             PhoneAppTheme {
-                Scaffold(
+                if (showSharing) SharingConsentDialog(api::disclosure, accept = {
+                    identity.acceptDisclosure(it); viewModel.refreshPrivacy(); showSharing = false
+                    val action = afterSharing; afterSharing = null; action?.invoke()
+                }, close = { showSharing = false; afterSharing = null })
+                Scaffold(modifier = Modifier.imePadding(), containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
-                        NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf("기록", "코치", "설정", "마음").forEachIndexed { index, title ->
-                                NavigationBarItem(selected = activeTab == index,
-                                    onClick = { if (index == 3) openMind() else { tab = index; if (index == 1) viewModel.showChat() else viewModel.hideChat() } },
-                                    icon = { Icon(listOf(Icons.Outlined.Dashboard, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Shield, Icons.Outlined.Book)[index], contentDescription = null) },
+                        if (!keyboard) NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.89f)) {
+                            listOf("대화", "기록", "설정", "마음").forEachIndexed { index, title ->
+                                NavigationBarItem(selected = tab == index,
+                                    onClick = { if (index == 3) openMind() else tab = index },
+                                    icon = { Icon(listOf(Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Dashboard, Icons.Outlined.Shield, Icons.Outlined.Book)[index], contentDescription = null) },
                                     label = { Text(title) })
                             }
                         }
@@ -57,22 +73,25 @@ class MainActivity : ComponentActivity() {
                 ) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
                       Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
-                        when (activeTab) {
-                            1 -> ChatScreen(viewModel, onDaily = ::openDaily, onReview = {
-                                startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra("reviewSharing", true))
+                        screens.SaveableStateProvider(tab) { when (tab) {
+                            0 -> ChatScreen(viewModel, onDaily = ::openDaily, onConnect = ::requestHealthPermissions, onReview = { action ->
+                                afterSharing = action; showSharing = true
                             })
                             2 -> ConnectionsScreen(viewModel, onConnect = { requestHealthPermissions() },
-                                onPrivacy = { erase -> startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra(if (erase) "privacy" else "reviewSharing", true)) })
+                                onPrivacy = { erase -> if (erase) startActivity(Intent(this@MainActivity, MindActivity::class.java).putExtra("privacy", true)) else showSharing = true })
                             else -> DashboardScreen(
                                 steps = state.steps, sleepData = state.sleepData, heartRateData = state.heartRateData,
                                 weekDays = days, onDateSelected = viewModel::onDateSelected,
+                                access = state.access, stepsFailed = state.stepsFailed, sleepFailed = state.sleepFailed,
                                 selectedDate = selectedDate, hasRecords = state.hasRecords, isLoading = state.isLoading,
                                 statusMessage = state.message, isDemo = BuildConfig.WELLNESS_DEMO,
                                 onConnect = { requestHealthPermissions() }, onRefresh = viewModel::readAllHealthData,
-                                onCoach = viewModel::showChat, onJournal = ::openMind, onPersona = viewModel::setDemoPersona,
-                                onDaily = ::openDaily,
+                                onCoach = { tab = 0 }, onJournal = ::openMind, onPersona = viewModel::setDemoPersona,
+                                onDaily = ::openDaily, onCare = { NearbyCare.open(this@MainActivity) },
+                                suggestion = guide.suggestion.takeIf { guide.automatic }.orEmpty(),
+                                onCheckin = { if (guide.automatic && guide.checkins) DailyCoachWorker.onActivity(this@MainActivity) },
                             )
-                        }
+                        } }
                       }
                     }
                 }
@@ -89,16 +108,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshPrivacy()
+        if (!BuildConfig.WELLNESS_DEMO) viewModel.readAllHealthData()
     }
 
-    private fun requestHealthPermissions() {
-        if (BuildConfig.WELLNESS_DEMO) return
-        lifecycleScope.launch {
-            try {
-                val result = healthDataStore.requestPermissions(Permissions.PERMISSIONS, this@MainActivity)
-                viewModel.userAcceptedPermissions(result.containsAll(Permissions.PERMISSIONS))
-            } catch (e: CancellationException) { throw e
-            } catch (e: Exception) { viewModel.userAcceptedPermissions(false) }
-        }
-    }
+    private fun requestHealthPermissions() = startActivity(Intent(this, HealthConnectionActivity::class.java))
 }

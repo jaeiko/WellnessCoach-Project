@@ -80,7 +80,7 @@ class DailyWatchService : Service(), SensorEventListener {
         val open = PendingIntent.getActivity(this, 0, Intent(this, DailyWatchActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val notice = Notification.Builder(this, "daily").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("WellnessCoach 일상 연동 중").setContentText("워치에서 연동을 중지할 수 있어요.")
+            .setContentTitle("먼저봄이 워치 기록을 받고 있어요").setContentText("워치에서 연동을 중지할 수 있어요.")
             .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null, "중지", stop).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
         else startForeground(1, notice)
@@ -115,13 +115,13 @@ class DailyWatchService : Service(), SensorEventListener {
                     passive.setPassiveListenerCallback(config, mainExecutor, dailyCallback)
                     passiveRegistered = true
                 }
-            }.onFailure { dailyStatus = " · 일일 활동 데이터 대기 중" }
+            }.onFailure { dailyStatus = "\n오늘의 활동 기록을 기다리고 있어요." }
         }, mainExecutor)
     }
 
     private val dailyCallback = object : PassiveListenerCallback {
-        override fun onRegistrationFailed(throwable: Throwable) { dailyStatus = " · 일일 활동 권한과 Health Services를 확인하세요" }
-        override fun onPermissionLost() { dailyStatus = " · 신체 활동 권한을 다시 확인하세요" }
+        override fun onRegistrationFailed(throwable: Throwable) { dailyStatus = "\n워치의 활동 권한과 Health Services를 확인해 주세요." }
+        override fun onPermissionLost() { dailyStatus = "\n신체 활동 권한을 다시 확인해 주세요." }
         override fun onNewDataPointsReceived(dataPoints: DataPointContainer) {
             val boot = Instant.ofEpochMilli(System.currentTimeMillis() - SystemClock.elapsedRealtime())
             dataPoints.getData(DataType.HEART_RATE_BPM).maxByOrNull { it.timeDurationFromBoot }?.let { sample ->
@@ -198,8 +198,8 @@ class DailyWatchService : Service(), SensorEventListener {
                 phone = selected?.id
                 phoneRemote = selected != null && !selected.isNearby
                 status = when {
-                    selected == null -> "페어링된 휴대폰의 WellnessCoach 연결 대기"
-                    phoneRemote -> "휴대폰 앱 발견 · 원격 연동"
+                    selected == null -> "연결한 휴대폰에서 먼저봄을 열어 주세요."
+                    phoneRemote -> "휴대폰에 원격으로 연결됐어요."
                     else -> "근처 휴대폰 앱 발견"
                 } + dailyStatus
             }

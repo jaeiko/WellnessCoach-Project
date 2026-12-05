@@ -9,5 +9,6 @@ enum class Sender {
 data class ChatMessage(
     val text: String,
     val sender: Sender,
-    val timestamp: Long = System.currentTimeMillis() // 메시지 시간
+    val timestamp: Long = System.currentTimeMillis(),
+    val nearbyCategory: String? = null
 )

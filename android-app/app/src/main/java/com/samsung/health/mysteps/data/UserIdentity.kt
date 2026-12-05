@@ -1,6 +1,8 @@
 package com.samsung.health.mysteps.data
 
 import android.content.Context
+import com.google.gson.Gson
+import com.samsung.health.mysteps.data.model.ChatMessage
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.samsung.health.mysteps.BuildConfig
@@ -35,7 +37,23 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
 
     var sharingAllowed: Boolean
         get() = preferences.getBoolean("sharing_allowed", false) && (BuildConfig.WELLNESS_DEMO || consentVersion != null)
-        set(value) { preferences.edit().putBoolean("sharing_allowed", value).apply() }
+        set(value) {
+            val edit = preferences.edit().putBoolean("sharing_allowed", value)
+            if (!value) edit.remove("chat_recent").remove("chat_session")
+            edit.apply()
+        }
+
+    fun chatSession(): String = preferences.getString("chat_session", null) ?: "session_${UUID.randomUUID()}".also {
+        preferences.edit().putString("chat_session", it).apply()
+    }
+    fun recentChat(): List<ChatMessage> {
+        if (!sharingAllowed && !BuildConfig.WELLNESS_DEMO) return emptyList()
+        return runCatching { Gson().fromJson(preferences.getString("chat_recent", "[]"), Array<ChatMessage>::class.java)
+            .orEmpty().filter { !it.text.isNullOrBlank() }.takeLast(40) }.getOrDefault(emptyList())
+    }
+    fun rememberChat(messages: List<ChatMessage>) {
+        if (sharingAllowed || BuildConfig.WELLNESS_DEMO) preferences.edit().putString("chat_recent", Gson().toJson(messages.takeLast(40))).apply()
+    }
 
     suspend fun credentials(): Pair<String, String?> = lock.withLock {
         if (BuildConfig.WELLNESS_DEMO) {

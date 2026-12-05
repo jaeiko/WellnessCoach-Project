@@ -16,8 +16,8 @@ android {
     defaultConfig {
         minSdk = 30
         targetSdk = 36
-        versionName = "2.1"
-        versionCode = 3
+        versionName = "2.2"
+        versionCode = 5
         val demo = providers.gradleProperty("wellnessDemo").orNull == "true"
         buildConfigField("boolean", "WELLNESS_DEMO", demo.toString())
         val apiUrl = providers.gradleProperty("wellnessApiUrl").orNull ?: "http://10.0.2.2:8000/"
@@ -43,6 +43,7 @@ android {
 
     sourceSets["main"].assets.srcDir("../../mobile-ui")
     sourceSets["main"].kotlin.srcDir("../wear-link/src/main/java")
+    sourceSets["main"].res.srcDir("../wear-link/src/main/res")
 
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

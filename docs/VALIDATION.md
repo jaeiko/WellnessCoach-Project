@@ -117,3 +117,11 @@ README의 주장을 코드와 대조하고, 합성 데이터·대체 코치로 �
 `artifacts/wellness-demo.apk`는 이 작업에서 생성한 디버그 서명 데모 APK이며 Git에는 포함하지 않았습니다. 로컬 데모 서버가 필요합니다.
 
 SHA-256: `d4053374482d8c8a673f55fc0d927b6f77408f38036b914f6f1fc449a1baee61`
+
+## 먼저봄 2.2
+
+휴대폰의 `HealthHistoryTest`는 수면만 허용한 경우, 걸음이 0인 경우, 삼성 헬스와 헬스 커넥트 중 한 경로가 실패한 경우를 확인한다. `SettingsNavigationTest`와 `SharingConsentUiTest`는 설정에서 동의 창을 연 뒤 취소하거나 실패한 안내를 다시 불러와 해당 버전에 동의하는 동작을 확인한다.
+
+`DailyCoachStoreTest`와 `DailyCoachGatewayTest`는 워치 없이 수면이나 컨디션을 사용할 때, 공유를 끌 때, 직전 제안을 건너뛸 때, AI가 주변 병원 지도를 선택할 때를 검증한다. `LiveWearChatTest`와 `CareSearchTest`는 전송 동의가 없는 지도 요청과 건강 질문이 섞인 지도 요청을 다룬다. 실제 갤럭시 워치와 삼성 헬스의 동기화 지연은 이 테스트로 측정하지 않는다.
+
+대화가 첫 화면인지, 지도를 여는 동안 입력창이 보이는지, 전송 동의가 설정 안에서 끝나는지를 Android 에뮬레이터에서 점검한다. `VoiceConversationTest`는 두 번째 발화와 통화 종료, 답변 대기 중 종료를 검증한다. 음성 인식 엔진의 한국어 품질과 실제 삼성 헬스 동기화 시간은 기기에서 점검한다.

@@ -23,8 +23,11 @@ class PersonaViewModelTest {
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
         every { identity.sharingAllowed } returns true
+        every { identity.recentChat() } returns emptyList()
+        every { identity.chatSession() } returns "session_test"
+        every { identity.rememberChat(any()) } just Runs
         coEvery { identity.credentials() } returns ("demo_persona" to null)
-        vm = MainViewModel(mockk(), mockk(), mockk(), api, identity, mockk(relaxed = true))
+        vm = MainViewModel(mockk(), api, identity, mockk(relaxed = true))
     }
     @After fun cleanup() { Dispatchers.resetMain() }
 

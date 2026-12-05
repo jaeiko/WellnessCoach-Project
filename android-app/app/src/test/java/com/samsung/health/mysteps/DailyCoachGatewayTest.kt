@@ -24,12 +24,13 @@ class DailyCoachGatewayTest {
     private val token = "Bearer test"
     @Before fun configure() {
         every { store.settings } returns state
+        every { store.personalContext(any()) } returns ""
         every { store.generation() } returns 8L
         every { store.eligible(any()) } returns true
         every { store.wearEvents(any()) } returns listOf(CoachEvent("everyday", "일상 체크인"))
         every { store.readings(any()) } returns listOf(WatchReading(WatchMetric.HEART, 76.0, now - 2000))
         every { store.claim(any(), any()) } answers { firstArg<List<CoachEvent>>().firstOrNull() }
-        every { store.publish(any(), 8L, any()) } returns true
+        every { store.publish(any(), 8L, any(), any()) } returns true
         every { identity.sharingAllowed } returns true
         coEvery { identity.credentials() } returns ("test_user" to token)
         coEvery { samsung.latest(any()) } returns listOf(HealthReading("심박 기록", 103.0, "bpm", now - 2 * DailyCoaching.HOUR))
@@ -69,7 +70,7 @@ class DailyCoachGatewayTest {
             DailyReply("""{"action":"offer","text":"권한 철회 뒤의 제안"}""")
         }
         assertNull(gateway.checkIn())
-        verify(exactly = 0) { store.publish(any(), any(), any()) }
+        verify(exactly = 0) { store.publish(any(), any(), any(), any()) }
     }
 
     @Test fun healthConnectContinuesAfterSamsungErrorAndPreservesSource() = runTest {
@@ -87,6 +88,22 @@ class DailyCoachGatewayTest {
         assertEquals(listOf(latest), gateway.synced())
         state.value = state.value.copy(healthConnect = false)
         assertEquals(listOf(103.0), gateway.synced().map { it.value })
+    }
+
+    @Test fun noWatchUsesPersonalContextPriorResponseAndOnlyAnExplicitGoalCanOpenCareMap() = runTest {
+        every { store.readings(any()) } returns emptyList()
+        every { store.wearEvents(any()) } returns emptyList()
+        every { store.personalContext(any()) } returns "오늘 남긴 컨디션: 피곤해요\n오늘 남긴 활동: 야근"
+        val feedback = "지난 제안: 산책 / 사용자 응답: 건너뛰었어요"
+        state.value = state.value.copy(goal = "퇴근하고 근처 내과 위치를 찾고 싶어", lastFeedback = feedback)
+        coEvery { api.dailyCoach(capture(request), token) } returns DailyReply("""{"action":"offer","text":"근처 내과를 지도로 볼까요?","tool":"nearby_care"}""")
+        assertNotNull(gateway.checkIn())
+        assertTrue(request.captured.text.contains("야근"))
+        assertTrue(request.captured.text.contains(feedback))
+        verify { store.publish(any(), 8L, any(), true) }
+        state.value = state.value.copy(goal = "야근 뒤 가볍게 쉬기")
+        gateway.checkIn()
+        verify { store.publish(any(), 8L, any(), false) }
     }
 
     @Test fun longQuestionsKeepTheirEndAndFitTheServerLimit() = runTest {

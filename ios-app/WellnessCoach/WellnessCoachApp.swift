@@ -55,12 +55,15 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         web.navigationDelegate = self
         view.addSubview(web); web.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([web.leadingAnchor.constraint(equalTo:view.leadingAnchor),web.trailingAnchor.constraint(equalTo:view.trailingAnchor),
-                                      web.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),web.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor)])
+                                      web.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),web.bottomAnchor.constraint(equalTo:view.keyboardLayoutGuide.topAnchor)])
         startPage = Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"mobile-ui")
         if let url = startPage { web.loadFileURL(url,allowingReadAccessTo:url.deletingLastPathComponent()) }
         NotificationCenter.default.addObserver(self, selector:#selector(background), name:UIApplication.didEnterBackgroundNotification, object:nil)
     }
-    @objc private func background() { speech.stop(cancel:true); speech.silence() }
+    @objc private func background() {
+        speech.stop(cancel:true); speech.silence()
+        web.evaluateJavaScript("window.endChatCall?.()")
+    }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.standardizedFileURL == startPage?.standardizedFileURL && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
     }
@@ -96,8 +99,10 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         switch action {
         case "bootstrap":
             guard storageReady else { throw MindError("저장된 일기를 열 수 없어요. 기기를 잠금 해제한 뒤 다시 실행해주세요.") }
-            return ["date":fmt.string(from:Date()),"consent":sharingAllowed,"demo":demo,
-                    "entries":entries,"habits":store["habits"] ?? []] as [String:Any]
+            if store["chatSession"] == nil { try write("chatSession", "session_" + UUID().uuidString) }
+            return ["date":fmt.string(from:Date()),"chatSession":store["chatSession"] ?? "","consent":sharingAllowed,"demo":demo,
+                    "entries":entries,"habits":store["habits"] ?? [],"chatHome":true,
+                    "chatHealth":store["chatHealth"] ?? false,"chatThread":store["chatThread"] ?? []] as [String:Any]
         case "eraseAccount":
             guard storageReady else { throw MindError("기기를 잠금 해제한 뒤 다시 시도해주세요.") }
             erasing = true
@@ -118,6 +123,23 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
                 try write("consentVersion", version)
             }
             try write("consent", allow)
+            if !allow { try write("chatThread", []); try write("chatSession", "session_" + UUID().uuidString) }
+        case "chatHealth":
+            let enabled = args["enabled"] as? Bool == true
+            if enabled && !demo { try await health.authorize(); try write("requestedHealth", true) }
+            try write("chatHealth", enabled)
+        case "chatToday":
+            guard store["chatHealth"] as? Bool == true else { return [:] as [String:Any] }
+            let now = Date()
+            let record = demo ? DayRecord(steps:4280,sleep:427) : await health.read(now)
+            var row: [String:Any] = ["date":fmt.string(from:now)]
+            row["steps"] = record.steps; row["sleep"] = record.sleep
+            return row
+        case "saveChat":
+            if sharingAllowed || demo {
+                let items = args["items"] as? [[String:Any]] ?? []
+                try write("chatThread", Array(items.suffix(40)))
+            }
         case "saveDay":
             guard let day = args["date"] as? String, fmt.date(from:day) != nil else { throw MindError("날짜를 확인해주세요.") }
             var updated = entries;updated[day] = args["entry"] as? [String:Any];try write("entries",updated)
@@ -147,13 +169,14 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
                 try write("consent", false)
                 throw MindError("AI 제공자 안내가 바뀌었어요. 서버 전송에 다시 동의해주세요.")
             }
-        case "record": return ["text":try await speech.listen()]
+        case "record": return ["text":try await speech.listen(automaticEnd: args["conversation"] as? Bool == true)]
+        case "speakTurn": try await speech.speakAndWait(args["text"] as? String ?? "")
         case "stopRecord": speech.stop(cancel:args["cancel"] as? Bool ?? false)
         case "speak": speech.speak(args["text"] as? String ?? "")
         case "silence": speech.silence()
         case "open":
             guard let raw = args["url"] as? String, let url = URL(string:raw), url.scheme == "https", url.host != nil,
-                  await UIApplication.shared.open(url) else { throw MindError("통화 링크를 열지 못했어요. 다시 입장해주세요.") }
+                  await UIApplication.shared.open(url) else { throw MindError("링크를 열지 못했어요. 다시 시도해 주세요.") }
         default: throw MindError("지원하지 않는 동작이에요.")
         }
         return NSNull()

@@ -12,6 +12,9 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import java.time.Duration
+import com.samsung.health.mysteps.data.model.SleepData
+import com.samsung.health.mysteps.data.model.SleepStage
+import java.time.LocalDate
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
@@ -26,11 +29,71 @@ class HealthConnectRecords @Inject constructor(@ApplicationContext private val c
             HeartRateRecord::class, RestingHeartRateRecord::class, HeartRateVariabilityRmssdRecord::class,
             RespiratoryRateRecord::class, OxygenSaturationRecord::class, DistanceRecord::class, ActiveCaloriesBurnedRecord::class,
             WeightRecord::class, BodyFatRecord::class, HydrationRecord::class, NutritionRecord::class)
+        val STEPS = HealthPermission.getReadPermission(StepsRecord::class)
+        val SLEEP = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        val dashboardPermissions = setOf(STEPS, SLEEP)
         val readPermissions = types.map { HealthPermission.getReadPermission(it) }.toSet()
         const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
     }
 
-    fun available() = HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
+    fun status() = HealthConnectClient.getSdkStatus(context)
+    fun available() = status() == HealthConnectClient.SDK_AVAILABLE
+    suspend fun dashboardGrants(): Set<String> {
+        if (!available()) return emptySet()
+        return try { client().permissionController.getGrantedPermissions().intersect(dashboardPermissions) }
+            catch (e: CancellationException) { throw e } catch (_: Exception) { emptySet() }
+    }
+
+    suspend fun daySteps(date: LocalDate): Long? {
+        val zone = ZoneId.systemDefault()
+        val window = TimeRangeFilter.between(date.atStartOfDay(zone).toInstant(), date.plusDays(1).atStartOfDay(zone).toInstant())
+        return client().aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), window, origin))[StepsRecord.COUNT_TOTAL]
+    }
+
+    suspend fun nightSleep(date: LocalDate): SleepData? {
+        val zone = ZoneId.systemDefault()
+        val (start, end) = sleepWindow(date)
+        val from = start.atZone(zone).toInstant()
+        val until = end.atZone(zone).toInstant()
+        val window = TimeRangeFilter.between(from.minus(Duration.ofDays(1)), until)
+        val sessions = mutableListOf<SleepSessionRecord>()
+        var token: String? = null
+        do {
+            val page = client().readRecords(ReadRecordsRequest(SleepSessionRecord::class, window, origin, pageToken = token))
+            sessions.addAll(page.records.filter { it.endTime > from && it.endTime <= until })
+            token = page.pageToken
+        } while (token != null)
+        if (sessions.isEmpty()) return null
+        // Duplicate and overlapping sessions must not double the duration or the stage totals.
+        val stages = mutableMapOf<Int, Long>()
+        var seconds = 0L
+        var coveredUntil = from
+        for (session in sessions.sortedWith(compareBy<SleepSessionRecord> { it.startTime }.thenByDescending { it.endTime })) {
+            val begin = maxOf(from, session.startTime, coveredUntil)
+            if (begin >= session.endTime) continue
+            val parts = session.stages.sortedBy { it.startTime }
+            var awake = 0L
+            for (part in parts) {
+                val duration = Duration.between(maxOf(begin, part.startTime), minOf(session.endTime, part.endTime)).seconds
+                if (duration <= 0) continue
+                stages[part.stage] = (stages[part.stage] ?: 0) + duration
+                if (part.stage in setOf(SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)) awake += duration
+            }
+            seconds += (Duration.between(begin, session.endTime).seconds - awake).coerceAtLeast(0)
+            coveredUntil = session.endTime
+        }
+        return SleepData((seconds / 60).toInt(), stages.map { (type, duration) ->
+            val label = when (type) {
+                SleepSessionRecord.STAGE_TYPE_DEEP -> "DEEP"
+                SleepSessionRecord.STAGE_TYPE_LIGHT -> "LIGHT"
+                SleepSessionRecord.STAGE_TYPE_REM -> "REM"
+                SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> "AWAKE"
+                else -> "UNKNOWN"
+            }
+            SleepStage(label, (duration / 60).toInt())
+        })
+    }
     private fun client() = HealthConnectClient.getOrCreate(context)
     fun supportsBackground() = available() && client().features.getFeatureStatus(
         HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE

@@ -23,7 +23,9 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.google.android.apps.healthdata" />
+        <package android:name="com.sec.android.app.shealth" />
     </queries>
     <application
         android:allowBackup="false"
@@ -50,6 +52,8 @@
                 tools:node="remove" />
         </provider>
         <activity android:name="com.samsung.health.mysteps.presentation.MindActivity" android:exported="false" />
+        <activity android:name=".presentation.NearbyCare" android:exported="false" />
+        <activity android:name=".presentation.HealthConnectionActivity" android:exported="false" />
         <activity android:name=".presentation.DailyCoachActivity" android:exported="false" />
         <activity android:name=".presentation.HealthPermissionRationale" android:exported="true">
             <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" /></intent-filter>

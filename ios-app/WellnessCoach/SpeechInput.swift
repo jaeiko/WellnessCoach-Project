@@ -3,7 +3,7 @@ import Foundation
 import Speech
 
 @MainActor
-final class SpeechInput {
+final class SpeechInput: NSObject, AVSpeechSynthesizerDelegate {
     private let engine = AVAudioEngine()
     private let synthesizer = AVSpeechSynthesizer()
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -14,7 +14,13 @@ final class SpeechInput {
     private var preparing = false
     private var generation = UUID()
 
-    func listen() async throws -> String {
+    private var silenceTimer: Task<Void, Never>?
+    private var speechID: ObjectIdentifier?
+    private var spoken: CheckedContinuation<Void, Never>?
+
+    override init() { super.init(); synthesizer.delegate = self }
+
+    func listen(automaticEnd: Bool = false) async throws -> String {
         guard continuation == nil, !preparing else { throw MindError("녹음을 준비하고 있어요.") }
         preparing = true
         defer { preparing = false }
@@ -54,7 +60,16 @@ final class SpeechInput {
             task = recognizer.recognitionTask(with: req) { [weak self] result, error in
                 Task { @MainActor in
                     guard let self, self.generation == id, self.continuation != nil else { return }
-                    if let transcription = result?.bestTranscription.formattedString { self.partial = transcription }
+                    if let transcription = result?.bestTranscription.formattedString, transcription != self.partial {
+                        self.partial = transcription
+                        if automaticEnd && !transcription.isEmpty {
+                            self.silenceTimer?.cancel()
+                            self.silenceTimer = Task { [weak self] in
+                                try? await Task.sleep(nanoseconds: 1_400_000_000)
+                                if !Task.isCancelled && self?.generation == id { self?.stop(cancel: false) }
+                            }
+                        }
+                    }
                     if result?.isFinal == true { self.finish(.success(self.partial)) }
                     else if error != nil { self.finish(self.partial.isEmpty ? .failure(MindError("음성을 인식하지 못했어요.")) : .success(self.partial)) }
                 }
@@ -82,17 +97,44 @@ final class SpeechInput {
         receiver?.resume(with: result)
     }
     private func clean() {
+        silenceTimer?.cancel(); silenceTimer = nil
         deadline?.cancel(); deadline = nil
         engine.stop(); engine.inputNode.removeTap(onBus: 0)
         task?.cancel(); task = nil; request = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
+    private func utterance(_ text: String) -> AVSpeechUtterance {
+        let line = AVSpeechUtterance(string: text)
+        line.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+        return line
+    }
     func speak(_ text: String) {
         silence()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        let speech = AVSpeechUtterance(string: text)
-        speech.voice = AVSpeechSynthesisVoice(language: "ko-KR")
-        synthesizer.speak(speech)
+        synthesizer.speak(utterance(text))
     }
-    func silence() { synthesizer.stopSpeaking(at: .immediate) }
+    func speakAndWait(_ text: String) async throws {
+        silence()
+        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        let line = utterance(text)
+        speechID = ObjectIdentifier(line)
+        await withCheckedContinuation { reply in
+            spoken = reply
+            synthesizer.speak(line)
+        }
+    }
+    private func finished(_ id: ObjectIdentifier?) {
+        guard id == speechID else { return }
+        speechID = nil
+        let reply = spoken; spoken = nil; reply?.resume()
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in finished(id) }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in finished(id) }
+    }
+    func silence() { finished(speechID); synthesizer.stopSpeaking(at: .immediate) }
 }

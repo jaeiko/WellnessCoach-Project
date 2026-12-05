@@ -25,6 +25,8 @@ final class DiaryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let page = app.webViews.firstMatch
+        XCTAssertTrue(page.buttons["통화"].waitForExistence(timeout: 30))
+        page.buttons["마음 일기"].tap()
         // The diary gains a metrics row after the native bridge finishes loading.
         let metrics = page.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "걸음", "수면")).firstMatch
         XCTAssertTrue(metrics.waitForExistence(timeout: 45))
@@ -41,6 +43,16 @@ final class DiaryUITests: XCTestCase {
         expectation(for: removed, evaluatedWith: confirm)
         waitForExpectations(timeout: 25)
         XCTAssertTrue(page.staticTexts["합성 데모"].waitForExistence(timeout: 20))
+    }
+
+    func testChatIsHomeAndNearbyCareWorksBeforeSharing() {
+        let app = XCUIApplication()
+        app.launch()
+        let page = app.webViews.firstMatch
+        XCTAssertTrue(page.textFields["코치에게 메시지"].waitForExistence(timeout: 40))
+        page.buttons["주변 병원 찾기"].tap()
+        XCTAssertTrue(page.buttons["주변 병원 지도"].waitForExistence(timeout: 15))
+        XCTAssertTrue(page.buttons["통화"].exists)
     }
 
     func testDemoOpensDiaryAndShowsSevenDays() {

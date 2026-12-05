@@ -37,7 +37,9 @@ class DailyWatchActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             val pad = (18 * resources.displayMetrics.density).roundToInt(); setPadding(pad, pad, pad, pad)
         }
-        column.addView(TextView(this).apply { text = "WellnessCoach"; textSize = 19f; gravity = Gravity.CENTER })
+        val markSize = (40 * resources.displayMetrics.density).roundToInt()
+        column.addView(ImageView(this).apply { setImageResource(R.drawable.brand_mark) }, markSize, markSize)
+        column.addView(TextView(this).apply { text = "먼저봄"; textSize = 19f; gravity = Gravity.CENTER })
         state = TextView(this).apply { gravity = Gravity.CENTER }
         column.addView(state)
         toggle = Button(this).apply {
@@ -49,7 +51,7 @@ class DailyWatchActivity : Activity() {
         column.addView(toggle)
         val settings = getSharedPreferences(DailyWatchService.PREFERENCES, MODE_PRIVATE)
         column.addView(CheckBox(this).apply {
-            text = "폰이 멀 때 Wi-Fi·LTE 연동 허용"
+            text = "폰이 멀 때도 Wi-Fi나 LTE로 연결"
             isChecked = settings.getBoolean(DailyWatchService.REMOTE_LINK, false)
             setOnCheckedChangeListener { _, enabled -> settings.edit().putBoolean(DailyWatchService.REMOTE_LINK, enabled).apply() }
         })
@@ -57,7 +59,7 @@ class DailyWatchActivity : Activity() {
             text = "원격 연동 시 Google의 암호화된 중계를 통해 페어링된 폰으로 측정값을 보내요."
             gravity = Gravity.CENTER
         })
-        column.addView(Button(this).apply { text = "삼성 센서 상세 · 산소포화도"; setOnClickListener {
+        column.addView(Button(this).apply { text = "산소포화도와 센서 상태"; setOnClickListener {
             startActivity(Intent(this@DailyWatchActivity, MainActivity::class.java))
         } })
         setContentView(ScrollView(this).apply { addView(column) })

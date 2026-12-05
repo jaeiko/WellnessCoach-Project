@@ -2,6 +2,7 @@ package com.samsung.health.mysteps.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.google.gson.JsonParser
 import com.samsung.health.mysteps.background.DailyCoachWorker
 import com.samsung.health.mysteps.domain.*
 import com.samsung.health.wellness.link.*
@@ -14,15 +15,21 @@ import javax.inject.Singleton
 
 data class DailySettings(val receiving: Boolean, val automatic: Boolean, val samsung: Boolean,
                         val goal: String, val suggestion: String, val pausedUntil: Long, val healthConnect: Boolean = false,
-                        val startMinute: Int = 8 * 60, val endMinute: Int = 22 * 60)
+                        val startMinute: Int = 8 * 60, val endMinute: Int = 22 * 60,
+                        val watch: Boolean = false, val checkins: Boolean = false, val careMap: Boolean = false,
+                        val outcome: String = "", val lastFeedback: String = "", val chatHealth: Boolean = false, val suggestedAt: Long = 0L)
 
 @Singleton
-class DailyCoachStore @Inject constructor(@ApplicationContext context: Context) {
+class DailyCoachStore @Inject constructor(@ApplicationContext private val context: Context) {
     private val prefs = context.getSharedPreferences("wear_daily", Context.MODE_PRIVATE)
     private val privacy = context.getSharedPreferences("wellness_privacy", Context.MODE_PRIVATE)
+    private val checkins by lazy { context.getSharedPreferences("local_checkins", Context.MODE_PRIVATE) }
     private fun snapshot() = DailySettings(prefs.getBoolean("receive", false), prefs.getBoolean("auto", false),
         prefs.getBoolean("samsung", false), prefs.getString("goal", "").orEmpty(), prefs.getString("suggestion", "").orEmpty(),
-        prefs.getLong("paused", 0), prefs.getBoolean("healthConnect", false), prefs.getInt("start", 8 * 60), prefs.getInt("end", 22 * 60))
+        prefs.getLong("paused", 0), prefs.getBoolean("healthConnect", false), prefs.getInt("start", 8 * 60), prefs.getInt("end", 22 * 60),
+        prefs.getBoolean("watch", prefs.getBoolean("receive", false)), prefs.getBoolean("checkins", false),
+        prefs.getBoolean("careMap", false), prefs.getString("outcome", "").orEmpty(), prefs.getString("feedback", "").orEmpty(),
+        prefs.getBoolean("chatHealth", false), prefs.getLong("suggestedAt", 0))
     private val _settings = MutableStateFlow(snapshot())
     val settings = _settings.asStateFlow()
     private val _packet = MutableStateFlow(prefs.getString("packet", null)?.let { WatchPacket.decode(it.toByteArray(), System.currentTimeMillis()) })
@@ -41,13 +48,63 @@ class DailyCoachStore @Inject constructor(@ApplicationContext context: Context) 
         }
     }
 
-    @Synchronized fun receive(value: Boolean) {
+    @Synchronized fun receive(value: Boolean, withWatch: Boolean = true) {
         if (!value) { clear(); return }
-        prefs.edit().putBoolean("receive", true).apply(); _settings.value = snapshot()
+        if (settings.value.receiving) return
+        prefs.edit().putBoolean("receive", true).putBoolean("watch", withWatch).apply()
+        _settings.value = snapshot()
+    }
+    @Synchronized fun watch(enabled: Boolean) {
+        val editor = prefs.edit().putBoolean("watch", enabled).putLong("generation", generation() + 1)
+        if (!enabled) {
+            editor.remove("packet").remove("node").remove("baseAt").remove("baseSteps").remove("baseMetric").remove("contact")
+            _packet.value = null
+        }
+        editor.apply()
+        _settings.value = snapshot()
+    }
+    @Synchronized fun chatHealth(enabled: Boolean) {
+        prefs.edit().putBoolean("chatHealth", enabled && settings.value.receiving).putLong("generation", generation() + 1).apply()
+        _settings.value = snapshot()
+    }
+    @Synchronized fun includeCheckins(enabled: Boolean) {
+        prefs.edit().putBoolean("checkins", enabled).putLong("generation", generation() + 1).apply()
+        _settings.value = snapshot()
+    }
+
+    fun personalContext(now: Long): String {
+        if (!settings.value.receiving || !settings.value.checkins) return ""
+        val day = DailyCoaching.day(now, ZoneId.systemDefault()).toString()
+        val energy = checkins.getString(day, "")?.takeIf { it in setOf("피곤해요", "보통이에요", "가뿐해요") }
+        val tags = runCatching {
+            JsonParser.parseString(checkins.getString("day:$day", "{}")).asJsonObject["tags"]?.asJsonArray
+                ?.mapNotNull { it.takeIf { v -> v.isJsonPrimitive && v.asJsonPrimitive.isString }?.asString?.trim()?.take(24) }
+                ?.filter { it.isNotEmpty() }?.take(5)?.joinToString(", ")
+        }.getOrNull()
+        return listOfNotNull(energy?.let { "오늘 남긴 컨디션: $it" },
+            tags?.takeIf { it.isNotBlank() }?.let { "오늘 남긴 활동: $it" }).joinToString("\n")
+    }
+    fun remindLater(): String {
+        val guide = settings.value
+        if (!guide.automatic || guide.suggestion.isBlank() || guide.outcome.isNotBlank()) return "다시 알려드릴 제안이 아직 없어요."
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled() || manager.getNotificationChannel("daily_coach")?.importance == android.app.NotificationManager.IMPORTANCE_NONE)
+            return "폰 설정에서 먼저봄 알림을 허용한 뒤 다시 요청해 주세요."
+        com.samsung.health.mysteps.background.SuggestionReminder.schedule(context, guide.suggestedAt)
+        return "약 30분 뒤에 이 제안을 다시 알려드릴게요."
+    }
+
+    @Synchronized fun respond(suggestion: String, done: Boolean) {
+        val current = settings.value
+        if (!current.automatic || current.suggestion != suggestion || suggestion.isBlank() || current.outcome.isNotEmpty()) return
+        val response = if (done) "해봤어요" else "건너뛰었어요"
+        prefs.edit().putString("outcome", response).putString("feedback", "지난 제안: ${suggestion.take(100)} / 사용자 응답: $response")
+            .putLong("generation", generation() + 1).apply()
+        _settings.value = snapshot()
     }
     @Synchronized fun automatic(value: Boolean) {
         prefs.edit().putBoolean("auto", value && settings.value.receiving)
-            .putLong("generation", generation() + 1).remove("suggestion").apply()
+            .putLong("generation", generation() + 1).remove("suggestion").remove("outcome").remove("feedback").remove("careMap").apply()
         _settings.value = snapshot()
     }
     @Synchronized fun samsung(value: Boolean) {
@@ -75,7 +132,7 @@ class DailyCoachStore @Inject constructor(@ApplicationContext context: Context) 
         prefs.edit().clear().putLong("generation", next).commit(); _packet.value = null; _settings.value = snapshot()
     }
     @Synchronized fun accept(node: String, next: WatchPacket, now: Long): Boolean {
-        if (!settings.value.receiving) return false
+        if (!settings.value.receiving || !settings.value.watch) return false
         val previous = _packet.value
         val sameNode = prefs.getString("node", "") == node
         if (!next.follows(previous, sameNode, now)) return false
@@ -102,7 +159,7 @@ class DailyCoachStore @Inject constructor(@ApplicationContext context: Context) 
     }
     fun readings(now: Long): List<WatchReading> {
         val current = packet.value ?: return emptyList()
-        if (!settings.value.receiving || current.stopped) return emptyList()
+        if (!settings.value.receiving || !settings.value.watch || current.stopped) return emptyList()
         val zone = ZoneId.systemDefault()
         return current.readings.filter { now - it.at in -5_000..WatchPacket.DAY_MS &&
                 (!it.metric.isDaily || it.localDay(zone) == DailyCoaching.day(now, zone)) }
@@ -138,10 +195,10 @@ class DailyCoachStore @Inject constructor(@ApplicationContext context: Context) 
         stepReading(readings(now))?.let { editor.putLong("baseAt", it.at).putLong("baseSteps", it.value.toLong()).putString("baseMetric", it.metric.key) }
         return if (editor.commit()) event else null
     }
-    @Synchronized fun publish(text: String, generation: Long, now: Long): Boolean {
+    @Synchronized fun publish(text: String, generation: Long, now: Long, careMap: Boolean = false): Boolean {
         if (!settings.value.automatic || this.generation() != generation || now < settings.value.pausedUntil ||
             !DailyCoaching.inWindow(now, ZoneId.systemDefault(), settings.value.startMinute, settings.value.endMinute)) return false
-        prefs.edit().putString("suggestion", text).apply(); _settings.value = snapshot()
+        prefs.edit().putString("suggestion", text).putBoolean("careMap", careMap).putLong("suggestedAt", now).remove("outcome").apply(); _settings.value = snapshot()
         return true
     }
 }

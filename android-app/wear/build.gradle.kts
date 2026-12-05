@@ -13,8 +13,8 @@ android {
         applicationId = "com.samsung.health.mysteps"
         minSdk = 30
         targetSdk = 36
-        versionCode = 4
-        versionName = "2.1"
+        versionCode = 6
+        versionName = "2.2"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -35,6 +35,7 @@ android {
     }
     useLibrary("wear-sdk")
     sourceSets["main"].kotlin.srcDir("../wear-link/src/main/java")
+    sourceSets["main"].res.srcDir("../wear-link/src/main/res")
     buildFeatures {
         viewBinding = true
     }

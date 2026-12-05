@@ -39,7 +39,7 @@ object DailyCoaching {
     }
 
     fun recordEvents(records: List<HealthReading>, now: Long): List<CoachEvent> =
-        records.filter { it.label in setOf("최근 수면 기록", "최근 수면 구간", "최근 운동 시간", "최근 운동 구간", "최근 식사 에너지")
+        records.filter { it.label in setOf("최근 수면 기록", "최근 수면 구간", "최근 운동 시간", "최근 운동 구간", "최근 식사 에너지", "최근 물 섭취 기록")
                 && it.value > 0 && now - it.at in 0..2 * HOUR }
             .sortedByDescending { it.at }.map {
                 val type = it.label.split(' ')[1]

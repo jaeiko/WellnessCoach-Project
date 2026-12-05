@@ -69,6 +69,8 @@ token.json
 .pytest_cache/
 /android-app/.kotlin/
 
+!/ios-app/WellnessCoach/Assets.xcassets/**/Contents.json
+!/ios-app/WellnessCoach/Assets.xcassets/Contents.json
 !/firebase/firebase.json
 !/firebase/firestore.indexes.json
 /firebase/*-debug.log

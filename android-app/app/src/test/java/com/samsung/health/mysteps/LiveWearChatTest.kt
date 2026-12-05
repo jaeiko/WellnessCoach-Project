@@ -20,26 +20,41 @@ class LiveWearChatTest {
         assumeFalse(BuildConfig.WELLNESS_DEMO)
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val permission = mockk<ArePermissionsGrantedUseCase>()
-            coEvery { permission() } returns false
+            val history = mockk<HealthHistory>()
+            coEvery { history.day(any()) } returns DayHistory(HistoryAccess(), com.samsung.health.mysteps.data.model.StepData(null, 0, arrayListOf()), null)
             val identity = mockk<UserIdentity>()
             every { identity.sharingAllowed } returns true
+            every { identity.recentChat() } returns emptyList()
+            every { identity.chatSession() } returns "session_test"
+            every { identity.rememberChat(any()) } just Runs
             coEvery { identity.credentials() } returns ("test" to "Bearer test")
             val api = mockk<ChatApiService>()
             val daily = mockk<DailyCoachGateway>()
             every { daily.settings } returns MutableStateFlow(DailySettings(true, false, false, "", "", 0))
             coEvery { daily.ask(any(), any()) } returns "76 bpm"
-            val vm = MainViewModel(permission, mockk(), mockk(), api, identity, daily)
+            val vm = MainViewModel(history, api, identity, daily)
             advanceUntilIdle()
             vm.sendMessage("지금 심박이 몇이야?", attachDaily = true)
             advanceUntilIdle()
             assertEquals("76 bpm", vm.chatMessages.value.last().text)
             coVerify(exactly = 0) { api.sendMessage(any(), any()) }
             coEvery { api.sendMessage(any(), any()) } returns ChatResponse("지난 답변")
+            every { identity.sharingAllowed } returns false
+            vm.refreshPrivacy()
+            vm.sendMessage("근처 내과 찾아줘")
+            assertEquals("내과", vm.chatMessages.value.last().nearbyCategory)
+            coVerify(exactly = 0) { api.sendMessage(any(), any()) }
+            every { identity.sharingAllowed } returns true
+            vm.refreshPrivacy()
             vm.sendMessage("설문 다시 보기")
             advanceUntilIdle()
             assertEquals("지난 답변", vm.chatMessages.value.last().text)
             coVerify(exactly = 1) { api.sendMessage(match { it.message == "설문 다시 보기" }, any()) }
+            vm.sendMessage("수면 기록도 봐주고 근처 내과도 찾아줘")
+            advanceUntilIdle()
+            assertEquals("내과", vm.chatMessages.value.last().nearbyCategory)
+            assertEquals("지난 답변", vm.chatMessages.value.last().text)
+            coVerify { api.sendMessage(match { "수면 기록" in it.message }, any()) }
         } finally { Dispatchers.resetMain() }
     }
 }

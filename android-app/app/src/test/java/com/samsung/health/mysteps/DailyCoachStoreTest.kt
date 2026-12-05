@@ -71,6 +71,45 @@ class DailyCoachStoreTest {
         assertFalse(store.accept("watch", heart(now + 2), now + 2))
     }
 
+    @Test fun guideWorksWithoutWatchAndOnlySharesOptedInFields() {
+        val day = DailyCoaching.day(now, ZoneId.systemDefault()).toString()
+        val local = memoryPrefs()
+        every { context.getSharedPreferences("local_checkins", Context.MODE_PRIVATE) } returns local
+        local.edit().putString(day, "피곤해요").putString("day:$day",
+            """{"tags":["야근","낮잠"],"text":"private diary body"}""").commit()
+        val store = DailyCoachStore(context)
+        store.receive(true, withWatch = false)
+        store.automatic(true)
+        assertFalse(store.accept("watch", activity(now, 600.0), now))
+        assertTrue(store.readings(now).isEmpty())
+        assertEquals("", store.personalContext(now))
+        store.includeCheckins(true)
+        assertTrue(store.personalContext(now).contains("야근, 낮잠"))
+        assertFalse(store.personalContext(now).contains("private"))
+        store.includeCheckins(false)
+        assertEquals("", store.personalContext(now))
+        val suggestion = "점심 뒤 잠깐 쉴까요?"
+        assertTrue(store.publish(suggestion, store.generation(), now))
+        store.respond(suggestion, false)
+        store.respond(suggestion, true)
+        assertEquals("건너뛰었어요", store.settings.value.outcome)
+        assertTrue(store.settings.value.lastFeedback.contains(suggestion))
+        store.automatic(false)
+        assertEquals("", store.settings.value.lastFeedback)
+    }
+
+    @Test fun turningWatchOffDropsItsPacketAndLegacySettingsKeepTheirWatchChoice() {
+        prefs.edit().putBoolean("receive", true).commit()
+        val store = DailyCoachStore(context)
+        assertTrue(store.settings.value.watch)
+        store.accept("watch", activity(now, 30.0), now)
+        assertNotNull(store.packet.value)
+        store.watch(false)
+        assertTrue(store.settings.value.receiving)
+        assertNull(DailyCoachStore(context).packet.value)
+        assertTrue(store.readings(now).isEmpty())
+    }
+
     private fun memoryPrefs(): SharedPreferences {
         val data = mutableMapOf<String, Any?>()
         val prefs = mockk<SharedPreferences>(relaxed = true)
