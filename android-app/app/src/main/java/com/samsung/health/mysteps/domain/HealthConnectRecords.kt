@@ -38,9 +38,9 @@ class HealthConnectRecords @Inject constructor(@ApplicationContext private val c
 
     fun status() = HealthConnectClient.getSdkStatus(context)
     fun available() = status() == HealthConnectClient.SDK_AVAILABLE
-    suspend fun dashboardGrants(): Set<String> {
+    suspend fun grantedReadPermissions(): Set<String> {
         if (!available()) return emptySet()
-        return try { client().permissionController.getGrantedPermissions().intersect(dashboardPermissions) }
+        return try { client().permissionController.getGrantedPermissions().intersect(readPermissions) }
             catch (e: CancellationException) { throw e } catch (_: Exception) { emptySet() }
     }
 

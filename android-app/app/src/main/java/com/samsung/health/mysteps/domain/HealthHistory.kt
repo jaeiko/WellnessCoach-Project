@@ -9,14 +9,16 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 data class HistoryAccess(val connectSteps: Boolean = false, val connectSleep: Boolean = false,
-    val samsungSteps: Boolean = false, val samsungSleep: Boolean = false, val samsungGoal: Boolean = false) {
+    val samsungSteps: Boolean = false, val samsungSleep: Boolean = false, val samsungGoal: Boolean = false,
+    val otherConnectRecords: Boolean = false) {
     val steps get() = connectSteps || samsungSteps
     val sleep get() = connectSleep || samsungSleep
-    val any get() = steps || sleep
+    val any get() = steps || sleep || otherConnectRecords || samsungGoal
     val summary get() = when {
         steps && sleep -> "걸음과 수면을 읽을 수 있어요."
         steps -> "걸음 읽기를 허용했어요."
         sleep -> "수면 읽기를 허용했어요."
+        otherConnectRecords || samsungGoal -> "선택한 건강 항목을 읽을 수 있어요."
         else -> "보고 싶은 기록을 선택해 주세요."
     }
 }
@@ -30,11 +32,12 @@ class HealthHistory @Inject constructor(private val connect: HealthConnectRecord
     private val readGoal: ReadStepGoalFromTodayUseCase) {
 
     suspend fun access(): HistoryAccess {
-        val permissions = connect.dashboardGrants()
+        val permissions = connect.grantedReadPermissions()
         val granted = try { samsung.getGrantedPermissions(Permissions.PERMISSIONS) }
             catch (e: CancellationException) { throw e } catch (_: Exception) { emptySet<Permission>() }
         return HistoryAccess(HealthConnectRecords.STEPS in permissions, HealthConnectRecords.SLEEP in permissions,
-            Permissions.STEPS in granted, Permissions.SLEEP in granted, Permissions.GOAL in granted)
+            Permissions.STEPS in granted, Permissions.SLEEP in granted, Permissions.GOAL in granted,
+            (permissions - HealthConnectRecords.dashboardPermissions).isNotEmpty())
     }
 
     suspend fun day(date: LocalDate): DayHistory = day(date, access())

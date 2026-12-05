@@ -36,7 +36,7 @@ class HealthConnectionActivity : ComponentActivity() {
     private var requesting by mutableStateOf(false)
     private val nativePermissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         requesting = false
-        notice = if (it.intersect(HealthConnectRecords.dashboardPermissions).isEmpty()) "허용한 항목이 없어요. 권한 창이 뜨지 않으면 아래에서 헬스 커넥트 설정을 열어 주세요." else ""
+        notice = if (it.intersect(HealthConnectRecords.readPermissions).isEmpty()) "허용한 항목이 없어요. 권한 창이 뜨지 않으면 아래에서 헬스 커넥트 설정을 열어 주세요." else ""
         revision++
     }
     override fun onResume() { super.onResume(); revision++ }
@@ -53,9 +53,9 @@ class HealthConnectionActivity : ComponentActivity() {
                 if (sdk == HealthConnectClient.SDK_AVAILABLE) {
                     Button(enabled = !requesting, onClick = {
                         requesting = true
-                        try { nativePermissions.launch(HealthConnectRecords.dashboardPermissions) }
+                        try { nativePermissions.launch(HealthConnectRecords.readPermissions) }
                         catch (_: ActivityNotFoundException) { requesting = false; notice = "권한 창을 열 수 없어요. 헬스 커넥트 설정에서 허용해 주세요." }
-                    }) { Text("걸음과 수면 권한 선택") }
+                    }) { Text("함께 볼 건강 항목 선택") }
                     OutlinedButton(onClick = { open(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }) { Text("헬스 커넥트 설정 열기") }
                 } else if (sdk == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED) {
                     Button(onClick = { storePage("com.google.android.apps.healthdata") }) { Text("헬스 커넥트 설치 또는 업데이트") }
@@ -77,7 +77,7 @@ class HealthConnectionActivity : ComponentActivity() {
         requesting = true
         try {
             val grants = samsung.requestPermissions(Permissions.PERMISSIONS, this@HealthConnectionActivity)
-            notice = if (grants.none { it == Permissions.STEPS || it == Permissions.SLEEP }) "걸음 또는 수면 읽기를 허용해 주세요." else ""
+            notice = if (grants.none { it in Permissions.PERMISSIONS }) "함께 볼 항목을 하나 이상 선택해 주세요." else ""
         } catch (e: CancellationException) { throw e }
         catch (e: ResolvablePlatformException) {
             if (e.hasResolution) runCatching { e.resolve(this@HealthConnectionActivity) }

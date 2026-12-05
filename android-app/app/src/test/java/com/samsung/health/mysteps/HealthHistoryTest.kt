@@ -19,8 +19,19 @@ class HealthHistoryTest {
     private val history = HealthHistory(connect, samsung, steps, sleep, readGoal)
     private val day = LocalDate.of(2026, 12, 3)
 
+    @Test fun oneOtherHealthConnectGrantIsEnoughToStartCoaching() = runTest {
+        val heart = androidx.health.connect.client.permission.HealthPermission.getReadPermission(
+            androidx.health.connect.client.records.HeartRateRecord::class)
+        coEvery { connect.grantedReadPermissions() } returns setOf(heart)
+        coEvery { samsung.getGrantedPermissions(any()) } returns emptySet()
+        val access = history.access()
+        assertTrue(access.any)
+        assertFalse(access.steps)
+        assertFalse(access.sleep)
+    }
+
     @Test fun sleepPermissionAloneShowsTheNightEvenWhenSamsungIsUnavailable() = runTest {
-        coEvery { connect.dashboardGrants() } returns setOf(HealthConnectRecords.SLEEP)
+        coEvery { connect.grantedReadPermissions() } returns setOf(HealthConnectRecords.SLEEP)
         coEvery { samsung.getGrantedPermissions(any()) } throws IllegalStateException()
         coEvery { connect.nightSleep(day) } returns SleepData(310, emptyList())
         val data = history.day(day)
