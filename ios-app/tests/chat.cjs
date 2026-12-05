@@ -61,7 +61,7 @@ class Element {
  await run("phoneSend('공유할 문구: 회의는 4시!')");
  assert.equal(run("phoneThread.at(-1).shareText"), "회의는 4시!");
  assert.equal(calls.filter(c=>c.action==="shareText").length,0);
- assert.match(await run("phoneSend('웰코야, 그거 완료했어')"), /어떤 할 일/);
+ assert.match(await run("phoneSend('웰코야, 그거 다 했어')"), /어떤 할 일/);
  assert.equal(run("deviceTasks.length"),1);
  await run("phoneSend('지금 숨을 못 쉬겠어, 근처 병원 찾아줘')");
  assert.equal(run("phoneThread.at(-1).emergency"),true);
@@ -72,7 +72,7 @@ class Element {
  await run("phoneSend('할 일 완료: 발표 자료 정리')");
  assert.match(await run("phoneSend('그거 완료했어')"), /어떤 할 일/);
  await run("phoneSend('내 할 일 보여줘')");
- assert.match(await run("phoneSend('그거 완료했어')"), /완료/);
+ assert.match(await run("phoneSend('웰코야, 그거 끝냈어')"), /완료/);
  assert.equal(run("deviceTasks.length"),0);
  assert.equal(calls.filter(c=>c.action==="api").length,before);
  await run("phoneSend('수면 조언도 해주고 근처 내과도 찾아줘')");

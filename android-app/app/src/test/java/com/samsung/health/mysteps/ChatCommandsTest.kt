@@ -18,9 +18,9 @@ class ChatCommandsTest {
         assertTrue(run("웰코야, 그거 완료했어", added, lastTask = added.single()).tasks.isEmpty())
         assertEquals(added, run("그거 완료했어", added, lastTask = null).tasks)
         val both = run("할 일에 영어 공부 추가해줘", added)
-        val completed = run("그거 완료했어", both.tasks, lastTask = both.taskReference)
+        val completed = run("웰코야, 그거 끝냈어", both.tasks, lastTask = both.taskReference)
         assertEquals(added, completed.tasks)
-        assertEquals(added, run("그거 완료했어", completed.tasks, lastTask = completed.taskReference).tasks)
+        assertEquals(added, run("그거 다 했어", completed.tasks, lastTask = completed.taskReference).tasks)
         assertEquals(added, run("웰코야, 할 일에 발표 자료 정리 좀 추가해줘").tasks)
         assertEquals("웰코야, 잘했어!", run("공유할 문구: 웰코야, 잘했어!").shareText)
         assertTrue(run("할 일 완료: 발표 자료 정리", added).tasks.isEmpty())
@@ -31,6 +31,8 @@ class ChatCommandsTest {
         assertEquals(items, run("할 일에 이메일 확인 추가하지 마", items).tasks)
         assertEquals(items, run("할 일 완료: 발표", items).tasks)
         assertNull(commands.parse("할 일을 어떻게 하면 잘 관리할 수 있어?"))
+        assertNull(commands.parse("그거 아직 못 끝냈어"))
+        assertNull(commands.parse("그거 다 했어야 했는데"))
         assertEquals(items, run("할 일에 그거 추가해줘", items).tasks)
     }
     @Test fun urgentRequestsOfferAnExplicitDialerWithoutOpeningIt() {

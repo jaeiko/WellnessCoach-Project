@@ -13,7 +13,7 @@ android {
         applicationId = "com.samsung.health.mysteps"
         minSdk = 30
         targetSdk = 36
-        versionCode = 12
+        versionCode = 14
         versionName = "2.3.1"
         vectorDrawables {
             useSupportLibrary = true
