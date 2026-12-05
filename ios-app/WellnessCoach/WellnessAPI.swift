@@ -94,7 +94,7 @@ actor WellnessAPI {
     }
 
     func post(_ route: String, body: [String: Any], demo: Bool, demoUID: String, consent: String?) async throws -> [String: Any] {
-        guard ["reflection", "appointments", "chat"].contains(route) else { throw MindError("요청을 확인해주세요.") }
+        guard ["reflection", "appointments", "chat", "voice/session", "meals/analyze"].contains(route) else { throw MindError("요청을 확인해주세요.") }
         var data = body
         if demo {
             data["userId"] = demoUID

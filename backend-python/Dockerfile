@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r "$REQUIREMENTS" && pip check
 COPY *.py ./
 COPY multi_tool_agent/*.py ./multi_tool_agent/
 COPY prompts/ ./prompts/
+COPY live_audio/ ./live_audio/
 RUN chmod -R u=rwX,go=rX /app
 USER 65532:65532
 EXPOSE 8080

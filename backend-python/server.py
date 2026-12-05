@@ -3,6 +3,9 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 import logging
+from pathlib import Path
+from fastapi.responses import FileResponse
+from coach_media import VoiceRequest, MealRequest, clean_photo, describe_meal, voice_ticket
 import os
 from typing import Any, Literal
 from appointments import Appointments
@@ -25,6 +28,12 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     healthData: dict[str, Any] | None = None
     observationDate: date | None = None
+    coachContext: dict = Field(default_factory=dict)
+
+    @field_validator("coachContext")
+    @classmethod
+    def bounded_context(cls, value):
+        return VoiceRequest.bounded_context(value)
 
     @field_validator("message")
     @classmethod
@@ -140,6 +149,49 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
                 from firebase_utils import initialize_firebase, require_active_account
                 await asyncio.to_thread(lambda: require_active_account(initialize_firebase(), user_id))
 
+    media_files = Path(__file__).parent / "live_audio"
+
+    @application.get("/live-call/{asset}")
+    async def call_asset(asset: str):
+        media = {"index.html": "text/html", "live.js": "text/javascript", "capture.js": "text/javascript", "call.css": "text/css"}
+        if asset not in media:
+            raise HTTPException(404)
+        headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                   "Permissions-Policy": "microphone=(self), camera=()",
+                   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com; frame-ancestors 'none'"}
+        return FileResponse(media_files / asset, media_type=media[asset], headers=headers)
+
+    async def media_user(req, authorization, consent):
+        await authenticate(req.userId, authorization)
+        if selected_mode == "demo":
+            raise HTTPException(503, "실제 통화와 사진 분석은 운영 버전에서 사용할 수 있어요.")
+        if consent != disclosure(False)["version"]:
+            raise HTTPException(428, "음성과 사진 전송 안내를 먼저 확인해 주세요.")
+
+    @application.post("/voice/session")
+    async def start_voice(req: VoiceRequest, authorization: str | None = Header(default=None),
+                          x_wellness_consent: str | None = Header(default=None)):
+        await media_user(req, authorization, x_wellness_consent)
+        try:
+            return await voice_ticket(req)
+        except Exception as exc:
+            logger.warning("Voice ticket unavailable (%s)", type(exc).__name__)
+            raise HTTPException(503, "실시간 통화에 연결되지 않았어요. 채팅은 계속 쓸 수 있어요.") from None
+
+    @application.post("/meals/analyze")
+    async def analyze_meal(req: MealRequest, authorization: str | None = Header(default=None),
+                           x_wellness_consent: str | None = Header(default=None)):
+        await media_user(req, authorization, x_wellness_consent)
+        try:
+            jpeg = await asyncio.to_thread(clean_photo, req.jpeg)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        try:
+            return await asyncio.wait_for(describe_meal(jpeg), timeout=42)
+        except Exception as exc:
+            logger.warning("Meal estimation unavailable (%s)", type(exc).__name__)
+            raise HTTPException(503, "음식을 분석하지 못했어요. 다시 시도해 주세요.") from None
+
     @application.post("/account/delete")
     async def delete_account(request: Account, authorization: str | None = Header(default=None)):
         await authenticate(request.userId, authorization, deletion=True)
@@ -185,6 +237,8 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
         await authenticate(request.userId, authorization)
         try:
             data = dict(request.healthData or {})
+            if request.coachContext:
+                data["confirmed_device_context"] = request.coachContext
             data.pop("survey_self_report", None)
             data.pop("survey_already_shown", None)
             notice = ""

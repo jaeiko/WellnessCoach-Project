@@ -38,6 +38,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PHDApp"
         android:usesCleartextTraffic="${wellnessCleartext}">
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.mealphotos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/meal_camera_paths" />
+        </provider>
         <!-- Initialization is explicit in TheApp; demo builds never initialize Firebase. -->
         <provider
             android:name="com.google.firebase.provider.FirebaseInitProvider"

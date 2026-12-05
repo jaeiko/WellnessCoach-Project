@@ -2,6 +2,23 @@
 
 let phoneThread = [], phoneHome = false, phoneBusy = false, callEpoch = 0, inCall = false, latestHealth = null;
 let healthRequest = 0, pendingChat = null, threadEpoch = 0, phoneThinking = false;
+let pocketState={}, pocketQueue=Promise.resolve();
+function applyPocket(arg) {
+  const epoch=threadEpoch;
+  const task=pocketQueue.then(async()=>{
+    if(epoch!==threadEpoch)return {};
+    if(arg.op==="observe"&&!el("chatHealthUse").checked)return {};
+    const result=CoachPocket.run({day:iso(new Date()),...arg,state:pocketState});
+    if(result.state && JSON.stringify(result.state)!==JSON.stringify(pocketState)){
+      await native("pocket",{state:result.state});if(epoch===threadEpoch)pocketState=result.state;
+    }
+    return result;
+  });
+  pocketQueue=task.catch(()=>{});return task;
+}
+function pocketContext(){
+  return CoachPocket.run({op:"context",day:iso(new Date()),state:pocketState,records:el("chatHealthUse").checked,practice:practiceLog.at(-1)}).context;
+}
 let deviceRules = [], legacyTasks = [], practiceLog = [], guideCards = [], coachStyle = "";
 window.clearPhoneThread = function (nextSession) {
   ++threadEpoch;
@@ -124,7 +141,8 @@ async function phoneSend(text) {
   const epoch = threadEpoch;
   const command = parseDeviceCommand(deviceRules, text);
   const map = mapIntent(text);
-  const local = command || (map && !/컨디션|조언|피곤|수면|통증|증상|아파|아픈|어지|숨이|가슴|다쳤|피가|건강 기록|분석/.test(text));
+  const pocket = CoachPocket.run({op:"turn",text,day:iso(new Date()),state:pocketState,records:el("chatHealthUse").checked});
+  const local = pocket.text || command || (map && !/컨디션|조언|피곤|수면|통증|증상|아파|아픈|어지|숨이|가슴|다쳤|피가|건강 기록|분석/.test(text));
   if (!local && !el("consent").checked) {
     el("chatInput").value = text;
     pendingChat = () => phoneSend(text);
@@ -143,7 +161,17 @@ async function phoneSend(text) {
   renderPhoneChat();
   try {
     let answer, shareText = null, emergency = false, taskReference = null, place = map, suggestions = [], source = null;
-    if (command?.action === "factSteps" || command?.action === "factSleep") {
+    if(pocket.text) {
+      if(allowRecords && /문진|건강\s*(?:요약|분석)/.test(text)){
+        const rows=await native("week",{end:iso(new Date())}).catch(()=>[]);
+        for(const row of Array.isArray(rows)?rows:[]){
+          if(epoch!==threadEpoch || !el("chatHealthUse").checked)break;
+          await applyPocket({op:"observe",day:row.date,row:{...row,source:"Apple 건강"},records:true});
+        }
+      }
+      const result=await applyPocket({op:"turn",text,records:el("chatHealthUse").checked});
+      answer=result.text;shareText=result.shareText||null;suggestions=result.suggestions||[];
+    } else if (command?.action === "factSteps" || command?.action === "factSleep") {
       const date = new Date();
       date.setDate(date.getDate() - recordDayOffset(text));
       const day = iso(date), requestVersion = healthRequest;
@@ -184,6 +212,7 @@ async function phoneSend(text) {
       if (epoch !== threadEpoch || !el("consent").checked) return null;
       if (!el("chatHealthUse").checked || row?.date !== day || (day !== iso(new Date()) && atHealthRequest !== healthRequest)) row = null;
       const history = eligibleHistory(Boolean(row));
+      if(row)await applyPocket({op:"observe",day:row.date,row:{...row,source:"Apple 건강"},records:true});
       const health = {};
       if (row?.steps != null) health.exercise_data = [{stats: {total_steps: row.steps}}];
       if (row?.sleep != null) health.sleep_data = {duration_minutes: row.sleep};
@@ -191,13 +220,13 @@ async function phoneSend(text) {
       const tool = /설문/.test(text) || (/뉴스|날씨|유튜브|참고\s?자료/.test(text) && /건강|수면|운동|산책|미세먼지|식사|마음|영양|휴식/.test(text)) ||
         /^(?:(?:오늘|어제|내|건강|하루|활동|기록|데이터|전체|좀)(?:의|을|를)?\s*)*분석(?:\s*해\s*(?:줘요?|주세요|줄래요?)?)?[.!? ]*$/.test(text);
       if (demo || tool) {
-        const result = await api("chat", {message: text, sessionId: session + (row ? "_with_records" : "_without_records"), observationDate: day, healthData: row ? health : null});
+        const result = await api("chat", {message: text, sessionId: session + (row ? "_with_records" : "_without_records"), observationDate: day, healthData: row ? health : null, coachContext:pocketContext()});
         answer = coachText(result.chatResponse);
       } else {
         const context = coachStyle + (row ? "" : "\n이 날짜에 새로 확인한 기기 측정값은 없어요. 과거 수치를 현재 값으로 말하지 않아요.") + "\n지금 묻는 일부터 답해요. 정정한 내용은 앞선 말보다 우선해요. 건강을 묻지 않으면 측정값이나 설문을 언급하지 않아요.\n" +
           (row ? "사용자가 이번 대화에 연결한 기록: " + JSON.stringify(health) + "\n" : "");
         const prompt = context + "질문: " + text;
-        const payload = {kind: /들어\s*(?:줘|주세요)/.test(text) ? "listen" : "reflect",
+        const payload = {context:pocketContext(),kind: /들어\s*(?:줘|주세요)/.test(text) ? "listen" : "reflect",
           text: prompt.length <= 4000 ? prompt : text,
           history: prompt.length <= 4000 ? history : [{role:"user",text:context.slice(0,4000)}, ...history.slice(-9)]};
         answer = coachText((await api("reflection", payload)).text);
@@ -224,52 +253,39 @@ async function phoneSend(text) {
   }
 }
 
-window.endChatCall = function () {
-  if (!inCall) return;
-  ++callEpoch;
-  inCall = false;
-  el("callToggle").textContent = "통화";
-  el("callState").textContent = "";
-  el("interruptCall").hidden = true;
-  native("stopRecord", {cancel: true}).catch(() => {});
-  native("silence").catch(() => {});
-  renderPhoneChat();
-};
-
-async function phoneCall() {
-  if (inCall) { window.endChatCall(); return; }
-  if (phoneBusy) return;
-  if (!el("consent").checked) {
-    pendingChat = () => phoneCall();
-    document.body.classList.add("chat-options-open");
-    if (!demo) await showPrivacy();
-    status("통화를 시작하려면 먼저 전송을 허용해 주세요.");
-    return;
+window.welcoVoicePayload=async function(){
+  await pocketQueue;
+  if(el("chatHealthUse").checked){
+    const row=await refreshPhoneHealth().catch(()=>null);
+    if(row && el("chatHealthUse").checked)await applyPocket({op:"observe",day:row.date,row:{...row,source:"Apple 건강"},records:true});
   }
-  const id = ++callEpoch;
-  inCall = true;
-  el("callToggle").textContent = "종료";
-  renderPhoneChat();
-  try {
-    while (id === callEpoch && tab === "chat" && !document.hidden) {
-      el("interruptCall").hidden = true;
-      el("callState").textContent = "듣고 있어요";
-      const result = await native("record", {conversation: true});
-      const phrase = result.text.trim();
-      if (id !== callEpoch || !phrase || /^(?:이제\s*)?(?:(?:통화|전화)(?:를)?\s*)?(?:끊어(?:줘|주세요)?|끊자|끊을게(?:요)?|(?:통화|전화)\s*(?:종료|끝|그만)|(?:통화|전화)\s*마칠게(?:요)?)[.!?…]*$/.test(withoutCallName(phrase))) break;
-      el("callState").textContent = "답변을 기다리고 있어요";
-      const reply = await phoneSend(phrase);
-      if (id !== callEpoch || !reply) break;
-      el("callState").textContent = "웰코가 말하고 있어요";
-      el("interruptCall").hidden = false;
-      await native("speakTurn", {text: reply});
-    }
-  } catch (error) { if (id === callEpoch) status(error.message); }
-  finally { if (id === callEpoch) window.endChatCall(); }
+  const shared=el("chatHealthUse").checked;
+  return {context:pocketContext(),history:phoneThread.filter(t=>!t.onDevice&&(shared||t.withRecords===false)).slice(-10).map(t=>({role:t.role,text:t.text.slice(0,4000)}))};
+};
+window.welcoVoiceTurn=async function(user,coach,interrupted){
+  if(!el("consent").checked)return;
+  const records=el("chatHealthUse").checked;
+  if(user?.trim())phoneThread.push({role:"user",text:user.trim(),withRecords:records});
+  if(coach?.trim())phoneThread.push({role:"assistant",text:coach.trim()+(interrupted?" …":""),withRecords:records});
+  const epoch=threadEpoch;
+  const memo=user?.trim()&&!interrupted?await applyPocket({op:"spoken",text:user.trim(),records}):null;
+  if(epoch!==threadEpoch||!el("consent").checked)return;
+  if(memo?.text)phoneThread.push({role:"assistant",text:memo.text,onDevice:true,withRecords:records});
+  phoneThread=phoneThread.slice(-40);renderPhoneChat();await native("saveChat",{items:phoneThread,session});
+};
+window.welcoVoiceEnded=function(){inCall=false;el("callToggle").textContent="통화";el("callState").textContent="";renderPhoneChat();};
+window.endChatCall=function(){if(inCall){window.welcoVoiceEnded();native("liveClose").catch(()=>{});}};
+async function phoneCall(){
+  if(inCall){window.endChatCall();return;}
+  if(phoneBusy)return;
+  if(!el("consent").checked){pendingChat=()=>phoneCall();document.body.classList.add("chat-options-open");if(!demo)await showPrivacy();status("실시간 통화에는 음성 전송 허용이 필요해요.");return;}
+  inCall=true;el("callToggle").textContent="종료";el("callState").textContent="웰코와 통화 중";renderPhoneChat();
+  try{await native("liveOpen");}catch(e){window.welcoVoiceEnded();throw e;}
 }
 
 window.setupPhoneChat = function (data) {
   phoneHome = true;
+  pocketState=data.pocket||{};
   deviceRules = (data.commandRules || "").split(/\r?\n/).filter(s => s && !s.startsWith("#")).map(row => {
     const [action, pattern] = row.split("\t");
     return {action, pattern: new RegExp("^(?:" + pattern + ")$")};
@@ -290,6 +306,7 @@ el("chatHealthUse").onchange = async () => {
   const enabled = el("chatHealthUse").checked;
   try {
     await native("chatHealth", {enabled});
+    if(!enabled){window.endChatCall();await applyPocket({op:"eraseReadings"});}
     el("chatOptions").textContent = enabled ? "연결한 기록" : "기록 연결";
     await refreshPhoneHealth();
   } catch (e) { el("chatHealthUse").checked = !enabled; status(e.message); }
@@ -310,11 +327,12 @@ on("chatTasks", () => phoneSend("내 건강 실천 보여줘"));
 on("chatSleep", () => phoneSend("잠을 설쳤는데 오늘은 어떻게 쉴까?"));
 on("chatNearby", () => phoneSend("근처 병원을 찾아줘"));
 on("chatHealthCard", () => { document.body.classList.add("chat-options-open"); return refreshPhoneHealth(); });
+on("openCheckup", () => {document.body.classList.remove("chat-options-open");return phoneSend("공통 검진 문진표 작성해줘");});
 on("chatOptions", () => { document.body.classList.add("chat-options-open"); return refreshPhoneHealth(); });
 on("closeChatOptions", () => { pendingChat = null; document.body.classList.remove("chat-options-open"); });
 on("openVoiceJournal", () => show("voice"));
 el("callToggle").onclick = () => { status(""); phoneCall().catch(e => status(e.message)); };
-document.addEventListener("visibilitychange", () => { if (document.hidden) window.endChatCall(); });
+
 setInterval(() => {
   if (phoneHome && tab === "chat" && !document.hidden && el("chatHealthUse").checked)
     refreshPhoneHealth().catch(() => {});

@@ -1,3 +1,4 @@
+require("./coach-pocket.cjs");
 const fs=require("fs"), vm=require("vm"), assert=require("assert/strict");
 const base = require("node:path").resolve(__dirname, "../../mobile-ui") + "/";
 class Element {
@@ -29,14 +30,16 @@ class Element {
   if(action==="disclosure")value={version:"v2",provider:"Gemini"};
   queueMicrotask(()=>ctx.wellnessReply(id,value,null));
  }}}};vm.createContext(ctx);
- for(const name of ["wellness.js","chat-actions.js","conversation.js"]) vm.runInContext(fs.readFileSync(base+name,"utf8"),ctx);
+ for(const name of ["wellness.js","chat-actions.js","coach-pocket.js","conversation.js","meal-photo.js"]) vm.runInContext(fs.readFileSync(base+name,"utf8"),ctx);
  await vm.runInContext("init()",ctx);
  assert.equal(vm.runInContext("tab",ctx),"chat");
  await vm.runInContext("phoneSend('오늘 기록으로 이야기하자')",ctx);
  assert.match(calls.find(c=>c.action==="api").data.payload.text, /"total_steps":987/);
  assert.equal(vm.runInContext("phoneThread.at(-1).text",ctx),"점심 뒤에 5분 쉬어요.");
  await vm.runInContext("phoneCall()",ctx);
- assert.deepEqual(calls.filter(c=>["record","speakTurn"].includes(c.action)).map(c=>c.action),["record","speakTurn","record"]);
+ assert.ok(calls.some(c=>c.action==="liveOpen")); assert.equal(calls.filter(c=>["record","speakTurn"].includes(c.action)).length,0);
+ await vm.runInContext("window.welcoVoiceTurn(\u0027오늘은 잠깐 쉴 수 있어\u0027,\u0027잠시 쉬어도 돼요.\u0027,false)",ctx);
+ vm.runInContext("window.welcoVoiceEnded()",ctx);
  assert.equal(vm.runInContext("inCall",ctx),false);
  elements.get("consent").checked=false;
  const n=calls.filter(c=>c.action==="api").length;

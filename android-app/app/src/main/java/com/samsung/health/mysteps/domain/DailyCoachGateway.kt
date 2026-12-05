@@ -47,7 +47,7 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
             .takeIf { version == store.generation() && identity.sharingAllowed && settings.value.receiving }
     }
 
-    suspend fun ask(question: String, history: List<Map<String, String>> = emptyList()): String {
+    suspend fun ask(question: String, history: List<Map<String, String>> = emptyList(), contextData: com.google.gson.JsonObject? = null): String {
         require(question.isNotBlank() && question.trim().length <= 1600)
         check(identity.sharingAllowed && settings.value.receiving)
         val version = store.generation()
@@ -55,7 +55,7 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
         val instruction = identity.coachStyle + "\n앞선 대화의 대상과 가장 최근의 정정을 이어서 한국어로 답하세요. 기기에서 선택한 건강 실천과 공유를 처리하며, 직접 전송·결제·예약했다고 말하지 마세요. 건강을 묻지 않으면 수치나 설문을 언급하지 마세요. 수치만 물으면 수치·단위와 필요한 측정 시각만 답하고 추가 질문이나 조언을 생략하세요. 짧은 문장으로 말하고, 인사와 글머리 기호는 생략하세요."
         val context = checkNotNull(chatContext(3980 - query.length - instruction.length))
         val answer = send(version, "$instruction\n$context\n질문: $query",
-            history.takeLast(10), false)
+            history.takeLast(10), false, contextData)
         check(version == store.generation() && identity.sharingAllowed)
         return answer
     }
@@ -108,12 +108,12 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
         if (watch.isEmpty() && synced.isEmpty()) appendLine("공유할 측정값이 없어요.")
     }
 
-    private suspend fun send(version: Long, text: String, history: List<Map<String,String>>, automatic: Boolean): String {
+    private suspend fun send(version: Long, text: String, history: List<Map<String,String>>, automatic: Boolean, context: com.google.gson.JsonObject? = null): String {
         val (uid, token) = identity.credentials()
         check(identity.sharingAllowed && store.settings.value.receiving && store.generation() == version)
         if (automatic) check(store.settings.value.automatic)
         require(text.length <= 4000)
-        return api.dailyCoach(DailyRequest(uid, text, history), token).text
+        return api.dailyCoach(DailyRequest(uid, text, history, context=context), token).text
     }
 
     companion object {

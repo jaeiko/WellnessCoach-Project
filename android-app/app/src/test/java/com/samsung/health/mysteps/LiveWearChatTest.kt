@@ -26,6 +26,8 @@ class LiveWearChatTest {
             every { identity.coachStyle } returns "웰시코기 웰코"
             every { identity.sharingAllowed } returns true
             every { identity.commands } returns ChatCommands(java.io.File("../../mobile-ui/chat-commands.tsv").readText())
+            every { identity.pocket.run(any(),any()) } answers { org.json.JSONObject().put("context",org.json.JSONObject()) }
+            every { identity.practice } returns kotlinx.coroutines.flow.MutableStateFlow(null)
             every { identity.recentChat() } returns emptyList()
             every { identity.chatSession() } returns "session_test"
             every { identity.rememberChat(any()) } just Runs
@@ -33,7 +35,7 @@ class LiveWearChatTest {
             val api = mockk<ChatApiService>()
             val daily = mockk<DailyCoachGateway>()
             every { daily.settings } returns MutableStateFlow(DailySettings(true, false, false, "", "", 0))
-            coEvery { daily.ask(any(), any()) } returns "76 bpm"
+            coEvery { daily.ask(any(), any(), any()) } returns "76 bpm"
             val vm = MainViewModel(history, api, identity, daily)
             advanceUntilIdle()
             vm.sendMessage("지금 심박이 몇이야?", attachDaily = true)

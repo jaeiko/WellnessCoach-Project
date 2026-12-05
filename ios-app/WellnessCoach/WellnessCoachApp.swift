@@ -17,6 +17,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
     private let health = HealthReader()
     private let speech = SpeechInput()
     private let api = WellnessAPI()
+    private weak var liveCall: LiveCallController?
     private let demo = (Bundle.main.object(forInfoDictionaryKey: "WellnessDemo") as? String) == "YES"
     private var store: [String: Any] = [:]
     private var storeURL: URL!
@@ -82,6 +83,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         updated["chatThread"] = []
         updated["consent"] = false
         consentGeneration += 1
+        liveCall?.finish()
         speech.stop(cancel: true)
         speech.silence()
         let data = try JSONSerialization.data(withJSONObject: updated)
@@ -123,7 +125,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             let style = try String(contentsOf: rulesURL.deletingLastPathComponent().appendingPathComponent("coach-voice.txt"), encoding: .utf8)
             let guideData = try Data(contentsOf: rulesURL.deletingLastPathComponent().appendingPathComponent("health-guides.json"))
             let guides = try JSONSerialization.jsonObject(with: guideData) as? [[String:Any]] ?? []
-            return ["guideCards":guides, "practiceLog":store["practiceLog"] ?? [], "coachStyle": style.trimmingCharacters(in: .whitespacesAndNewlines), "commandRules": commandRules, "tasks": store["tasks"] ?? [], "date":fmt.string(from:Date()),"chatSession":store["chatSession"] ?? "","consent":sharingAllowed,"demo":demo,
+            return ["pocket":store["pocket"] ?? [:], "guideCards":guides, "practiceLog":store["practiceLog"] ?? [], "coachStyle": style.trimmingCharacters(in: .whitespacesAndNewlines), "commandRules": commandRules, "tasks": store["tasks"] ?? [], "date":fmt.string(from:Date()),"chatSession":store["chatSession"] ?? "","consent":sharingAllowed,"demo":demo,
                     "entries":entries,"habits":store["habits"] ?? [],"chatHome":true,
                     "chatHealth":store["chatHealth"] ?? false,"chatThread":store["chatThread"] ?? []] as [String:Any]
         case "eraseAccount":
@@ -147,6 +149,25 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             }
             if !allow { return ["session": try forgetChat()] }
             try write("consent", true)
+        case "pocket":
+            guard let data=args["state"] as? [String:Any], try JSONSerialization.data(withJSONObject:data).count <= 2_000_000 else { throw MindError("기록을 저장할 수 없어요.") }
+            try write("pocket",data)
+        case "liveOpen":
+            guard sharingAllowed, !demo, liveCall==nil, let base=Bundle.main.object(forInfoDictionaryKey:"WellnessAPIURL") as? String,
+                  let page=URL(string:base)?.appendingPathComponent("live-call/index.html"),page.scheme=="https" else {throw MindError("실시간 통화는 연결된 운영 버전에서 사용할 수 있어요.")}
+            let vc=LiveCallController(page:page,ticket:{ [weak self] in
+                guard let self,self.sharingAllowed else{throw MindError("전송이 꺼져 있어요.")}
+                let input=try await self.web.callAsyncJavaScript("return await window.welcoVoicePayload()",arguments:[:],in:nil,contentWorld:.page)
+                guard let payload=input as? [String:Any], let reply=try await self.handle("api",["route":"voice/session","payload":payload]) as? [String:Any] else{throw MindError("통화를 준비하지 못했어요.")}
+                return reply
+            },turn:{ [weak self] u,c,i in
+                guard let self,self.sharingAllowed else{return}
+                self.web.callAsyncJavaScript("return await window.welcoVoiceTurn(u,c,i)",arguments:["u":u,"c":c,"i":i],in:nil,in:.page,completionHandler:nil)
+            },ended:{ [weak self] in
+                self?.liveCall=nil;self?.web.evaluateJavaScript("window.welcoVoiceEnded?.()")
+            })
+            liveCall=vc;present(vc,animated:true)
+        case "liveClose": liveCall?.finish()
         case "practiceLog":
             guard let items = args["items"] as? [[String:String]], items.count <= 14,
                   items.allSatisfy({ ["active","held","done"].contains($0["status"] ?? "") && ($0["title"]?.count ?? 0) <= 120 }) else {

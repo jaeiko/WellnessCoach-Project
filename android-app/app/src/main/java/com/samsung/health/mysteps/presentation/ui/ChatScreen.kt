@@ -70,8 +70,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
     val live = !demo && guide.receiving && guide.chatHealth && (!attachDay || day == LocalDate.now())
     val limit = if (live) 1600 else 4000
     val scope = rememberCoroutineScope()
-    val audio = remember(context) { ConversationAudio(context) }
-    var call by remember { mutableStateOf<Job?>(null) }
+    var inLiveCall by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf<VoicePhase?>(null) }
     val currentLive by rememberUpdatedState(live)
     val currentDay by rememberUpdatedState(attachDay)
@@ -89,24 +88,16 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
             while (isActive) { now = System.currentTimeMillis(); delay(if (guide.watch) 10_000 else 60_000) }
         }
     }
-    fun hangUp() { call?.cancel(); audio.stop() }
-    DisposableEffect(audio) { onDispose { call?.cancel(); audio.close() } }
+    fun hangUp() { inLiveCall=false;phase=null }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { hangUp() }
-    LaunchedEffect(sharing) { if (!sharing && !demo) hangUp() }
+    LaunchedEffect(sharing,live,attachDay) { if(inLiveCall)hangUp() }
     fun begin() {
-        if (call?.isActive == true) return
-        notice = ""
-        call = scope.launch {
-            try {
-                voiceConversation(audio::listen, { text ->
-                    if (text.length > if (currentLive) 1600 else 4000) error("말한 내용이 길어요. 짧게 나눠 말해 주세요.")
-                    viewModel.sendMessage(text, currentDay, currentLive)?.await()
-                }, audio::speak) { phase = it }
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { notice = e.message ?: "통화 연결을 확인해 주세요. 글로도 이어갈 수 있어요." }
-            finally { audio.stop(); phase = null }
-        }
+        if(demo){notice="실시간 통화는 운영 버전에서 사용할 수 있어요.";return}
+        notice="";inLiveCall=true;phase=VoicePhase.LISTENING
     }
+    if(inLiveCall) LiveCallDialog(
+        ticket={viewModel.liveTicket(currentDay,currentLive)},
+        turn={user,coach,interrupted->viewModel.voiceTurn(user,coach,currentDay||currentLive,interrupted)},end=::hangUp)
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && (demo || viewModel.sharingAllowed.value) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) begin()
         else if (!granted) notice = "통화하려면 마이크를 허용해 주세요. 글로는 바로 대화할 수 있어요."
@@ -168,14 +159,6 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
             }
         }
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
-        phase?.let { mode ->
-            Row(Modifier.fillMaxWidth().background(colors.primaryContainer).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(mode.description, Modifier.weight(1f).padding(vertical = 7.dp), color = colors.onPrimaryContainer,
-                    style = MaterialTheme.typography.bodyMedium)
-                if (mode == VoicePhase.SPEAKING) TextButton(onClick = audio::interruptSpeech) { Text("내가 말할게") }
-            }
-        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (thread.isEmpty()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = if (maxHeight > 320.dp) 16.dp else 8.dp),
@@ -256,6 +239,8 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
         Surface(color = colors.surface.copy(alpha = 0.92f)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MealPhotoButton(enabled=!sending && phase==null,allow={action->if(sharing||demo)action() else onReview(action)},
+                    save=viewModel::mealPhoto,notice={notice=it})
                 OutlinedTextField(value = input, onValueChange = { if (it.length <= limit || it.length < input.length) input = it },
                     modifier = Modifier.weight(1f), placeholder = { Text("코치에게 메시지") }, shape = RoundedCornerShape(21.dp), maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send(input) }))
@@ -286,6 +271,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
                 TextButton(onClick = { sheet = false; onConnect() }) { Text(if (state.access.any) "삼성 헬스 연결 관리" else "삼성 헬스 연결") }
                 TextButton(onClick = { sheet = false; onDaily() }) { Text("건강 가이드와 워치 설정") }
             }
+            TextButton(onClick = { sheet = false; send("공통 검진 문진표 작성해줘") }) { Text("검진 문진표 작성") }
             TextButton(onClick = { sheet = false; NearbyCare.open(context) }) { Text("주변 병원 지도") }
             if (!demo && !sharing) TextButton(onClick = { sheet = false; onReview {} }) { Text("전송 동의 보기") }
         }

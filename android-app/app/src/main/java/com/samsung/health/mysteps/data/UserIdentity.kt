@@ -20,6 +20,7 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
     private val preferences = context.getSharedPreferences("wellness_privacy", Context.MODE_PRIVATE)
     private val lock = Mutex()
     val coachStyle by lazy { context.assets.open("coach-voice.txt").bufferedReader().use { it.readText().trim() } }
+    val pocket by lazy { CoachPocket(context) }
     val commands by lazy {
         ChatCommands(context.assets.open("chat-commands.tsv").bufferedReader().use { it.readText() })
     }

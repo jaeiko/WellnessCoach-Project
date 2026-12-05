@@ -17,6 +17,8 @@ def disclosure(demo=False):
     url = urlsplit(policy)
     info = {
         "provider": provider,
+        "mediaProvider": "Google Gemini" if not demo else "",
+        "media": "통화를 시작하면 마이크 음성이, 식사 사진을 고르면 그 사진이 Google Gemini로 전송됩니다." if not demo else "",
         "geminiCache": not demo and bool(os.getenv("GEMINI_CACHE_NAME")),
         "policyUrl": policy if url.scheme == "https" and url.hostname else "",
     }

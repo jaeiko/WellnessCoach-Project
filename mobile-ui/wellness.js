@@ -242,6 +242,7 @@ let privacyInfo = null;
 async function showPrivacy() {
   privacyInfo = await native("disclosure");
   el("processor").textContent = "선택한 내용을 " + privacyInfo.provider + "에 보내요." +
+    (privacyInfo.media ? " " + privacyInfo.media : "") +
     (privacyInfo.geminiCache ? " 참고 자료를 찾을 때는 Google Gemini에도 질문을 보내요." : "");
   el("policyLink").hidden = !privacyInfo.policyUrl;
   el("acceptSharing").hidden = el("consent").checked;

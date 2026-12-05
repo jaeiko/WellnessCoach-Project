@@ -14,7 +14,9 @@
     <link rel="stylesheet" href="wellness.css" />
     <script defer src="wellness.js"></script>
     <script defer src="chat-actions.js"></script>
+    <script defer src="coach-pocket.js"></script>
     <script defer src="conversation.js"></script>
+    <script defer src="meal-photo.js"></script>
   </head>
   <body>
     <header><strong><img src="brand.webp" alt="" width="32" height="32" />웰시코기</strong><span id="mode"></span><div id="chatTools" hidden><button id="chatOptions">기록 연결</button><button id="callToggle">통화</button></div></header>
@@ -43,7 +45,8 @@
             <button id="practiceDone">해봤어요</button><button id="practiceHeld">건너뛰었어요</button><button id="practiceLater">오늘은 묻지 마</button>
           </div>
         </div>
-        <div id="chatComposer"><input id="chatInput" aria-label="코치에게 메시지" maxlength="4000" placeholder="코치에게 메시지" /><button id="chatSend" class="primary" aria-label="메시지 전송">보내기</button></div>
+        <div id="mealChoices" hidden><p>고른 사진 한 장을 Google Gemini로 보내 식사량과 영양소를 추정해 기록해요.</p><label>사진 찍기<input id="mealCamera" type="file" accept="image/*" capture="environment"></label><label>사진첩에서 고르기<input id="mealAlbum" type="file" accept="image/*"></label><button id="closeMeal">닫기</button></div>
+        <div id="chatComposer"><button id="mealOpen" aria-label="식사 사진">사진</button><input id="chatInput" aria-label="코치에게 메시지" maxlength="4000" placeholder="코치에게 메시지" /><button id="chatSend" class="primary" aria-label="메시지 전송">보내기</button></div>
       </section>
       <section id="journal">
         <h1>마음 일기</h1>
@@ -195,6 +198,7 @@
         <p class="hint">
           일기와 주간 기록은 이 기기에 저장해요. 코치에게 보낼 내용은 직접 고를 수 있어요.
         </p>
+        <button id="openCheckup">검진 문진표 작성</button>
         <button id="readPrivacy">데이터 처리 안내</button>
         <section id="privacyPanel" hidden>
           <h2>어디로 보내나요?</h2>

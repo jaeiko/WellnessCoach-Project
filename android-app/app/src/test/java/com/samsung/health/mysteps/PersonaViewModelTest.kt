@@ -25,7 +25,9 @@ class PersonaViewModelTest {
         every { identity.coachStyle } returns "웰시코기 웰코"
         every { identity.sharingAllowed } returns true
         every { identity.commands } returns ChatCommands(java.io.File("../../mobile-ui/chat-commands.tsv").readText())
-        every { identity.recentChat() } returns emptyList()
+        every { identity.pocket.run(any(),any()) } answers { org.json.JSONObject().put("context",org.json.JSONObject()) }
+            every { identity.practice } returns kotlinx.coroutines.flow.MutableStateFlow(null)
+            every { identity.recentChat() } returns emptyList()
         every { identity.chatSession() } returns "session_test"
         every { identity.rememberChat(any()) } just Runs
         coEvery { identity.credentials() } returns ("demo_persona" to null)

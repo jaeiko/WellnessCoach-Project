@@ -255,3 +255,5 @@ body.chat-open { display: flex; flex-direction: column; height: var(--chat-heigh
 #practiceCheckin { flex:none; border-top:1px solid var(--line); padding:.4rem 1rem; font-size:.88rem; }
 #practiceCheckin .practice-options { margin:0; }
 .chat-typing #practiceCheckin { display:none; }
+
+#mealChoices{padding:.5rem 1rem;background:var(--panel,Canvas);color:CanvasText}#mealChoices[hidden]{display:none}#mealChoices p{margin:.2rem 0 .55rem}#mealChoices label{position:relative;display:inline-block;margin-right:.6rem;padding:.35rem .6rem;border:1px solid currentColor;border-radius:.6rem;overflow:hidden}#mealChoices input{position:absolute;inset:0;opacity:0;width:100%}#chatComposer #mealOpen{flex:0 0 auto;padding:.35rem .6rem;min-height:44px}
