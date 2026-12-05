@@ -35,6 +35,15 @@ function lost(){
   if(!retried&&!document.hidden){retried=true;++seq;ticket();}
   else stop("연결이 끊겼어요. 앞서 나눈 대화는 채팅에서 볼 수 있어요.");
 }
+function providerClosed(code, reason){
+  // Never display a provider payload or record it in the chat.
+  const message=String(reason||"").toLowerCase();
+  if(Number(code)===402 || (message.includes("prepay") && message.includes("deplet"))){
+    stop("지금은 웰코와 통화할 수 없어요. 마이크를 껐어요. 채팅은 계속할 수 있어요.");
+  }else if([401,403,1008].includes(Number(code))){
+    stop("통화 연결이 거절됐어요. 마이크를 껐어요. 채팅은 계속할 수 있어요.");
+  }else lost();
+}
 function queueAudio(b64){
   const raw=atob(b64),size=Math.floor(raw.length/2);
   if(!size||!audio)return;
@@ -62,7 +71,7 @@ window.receiveTicket=function(data){
       const msg=JSON.parse(typeof event.data==="string"?event.data:await event.data.text());
       if(id!==seq||ws!==socket)return;
       if(msg.setupComplete){clearTimeout(timer);ready=true;phase.textContent="듣고 있어요";return;}
-      if(msg.error){lost();return;}
+      if(msg.error){providerClosed(msg.error.code,msg.error.message);return;}
       const c=msg.serverContent||{};
       if(c.interrupted){flush();commit(true);phase.textContent="듣고 있어요";}
       user=mergeText(user,c.inputTranscription?.text);
@@ -75,8 +84,8 @@ window.receiveTicket=function(data){
       if(msg.goAway)phase.textContent="곧 통화를 다시 연결해요.";
     }).catch(()=>{if(id===seq)lost();});
   };
-  ws.onclose=()=>{if(id===seq)lost();};
-  ws.onerror=()=>{if(id===seq)lost();};
+  ws.onclose=event=>{if(id===seq)providerClosed(event.code,event.reason);};
+  // Browsers deliver a close event after an error; it carries the reason needed to decide whether to reconnect.
 };
 start.onclick=async()=>{
   if(active)return;

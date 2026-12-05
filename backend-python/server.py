@@ -5,7 +5,7 @@ import json
 import logging
 from pathlib import Path
 from fastapi.responses import FileResponse
-from coach_media import VoiceRequest, MealRequest, clean_photo, describe_meal, voice_ticket
+from coach_media import VoiceRequest, MealRequest, clean_photo, describe_meal, provider_failure, voice_ticket
 import os
 from typing import Any, Literal
 from appointments import Appointments
@@ -168,6 +168,17 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
         if consent != disclosure(False)["version"]:
             raise HTTPException(428, "음성과 사진 전송 안내를 먼저 확인해 주세요.")
 
+    def media_unavailable(feature, error):
+        reason, code = provider_failure(error)
+        logger.warning("Media unavailable feature=%s reason=%s provider_http=%s", feature, reason, code)
+        if feature == "meal":
+            detail = "사진을 분석하지 못했어요. 식사 기록은 추가되지 않았어요."
+        else:
+            detail = "지금은 웰코와 통화할 수 없어요. 채팅은 계속할 수 있어요."
+        if reason in ("rate_limited", "provider_timeout"):
+            detail += " 잠시 뒤 다시 시도해 주세요."
+        return HTTPException(503, detail, headers={"X-Wellness-Media-Error": reason})
+
     @application.post("/voice/session")
     async def start_voice(req: VoiceRequest, authorization: str | None = Header(default=None),
                           x_wellness_consent: str | None = Header(default=None)):
@@ -175,8 +186,7 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
         try:
             return await voice_ticket(req)
         except Exception as exc:
-            logger.warning("Voice ticket unavailable (%s)", type(exc).__name__)
-            raise HTTPException(503, "실시간 통화에 연결되지 않았어요. 채팅은 계속 쓸 수 있어요.") from None
+            raise media_unavailable("voice", exc) from None
 
     @application.post("/meals/analyze")
     async def analyze_meal(req: MealRequest, authorization: str | None = Header(default=None),
@@ -189,8 +199,7 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
         try:
             return await asyncio.wait_for(describe_meal(jpeg), timeout=42)
         except Exception as exc:
-            logger.warning("Meal estimation unavailable (%s)", type(exc).__name__)
-            raise HTTPException(503, "음식을 분석하지 못했어요. 다시 시도해 주세요.") from None
+            raise media_unavailable("meal", exc) from None
 
     @application.post("/account/delete")
     async def delete_account(request: Account, authorization: str | None = Header(default=None)):

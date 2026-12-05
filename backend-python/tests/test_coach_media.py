@@ -4,11 +4,13 @@ import os
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
+from google.genai.errors import ClientError
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import ValidationError
 
-from coach_media import Food, VoiceRequest, clean_photo, voice_ticket
+from coach_media import Food, VoiceRequest, clean_photo, provider_failure, voice_ticket
 from server import create_app
 
 
@@ -44,6 +46,20 @@ class MediaRoutes(unittest.TestCase):
             self.assertEqual(describe.await_count,1)
         with self.assertRaises(ValueError):clean_photo("malformed")
         with self.assertRaises(ValidationError):Food(name="밥",grams=30,low=40,high=50,kcal=130,carbs=30,protein=2,fat=1)
+
+    def test_provider_failure_is_actionable_without_leaking_the_request(self):
+        error = ClientError(402, {"error": {"status": "RESOURCE_EXHAUSTED",
+                                            "message": "Your prepayment credits are depleted. private fixture"}})
+        self.assertEqual(provider_failure(error), ("prepayment_depleted", 402))
+        with patch("server.voice_ticket", new=AsyncMock(side_effect=error)), self.assertLogs("server", "WARNING") as logs:
+            reply = self.client.post("/voice/session", json={"userId":"alice"}, headers=self.headers)
+        self.assertEqual(reply.status_code, 503)
+        self.assertEqual(reply.headers["X-Wellness-Media-Error"], "prepayment_depleted")
+        self.assertIn("provider_http=402", logs.output[0])
+        self.assertNotIn("private fixture", str(logs.output) + reply.text)
+        for code, label in ((400,"provider_request"),(403,"provider_permission"),(429,"rate_limited")):
+            response = httpx.Response(code, json={"error":{"message":"fixture"}}, request=httpx.Request("POST","https://example.invalid"))
+            self.assertEqual(provider_failure(httpx.HTTPStatusError("status", request=response.request, response=response)), (label,code))
 
     def test_live_assets_have_restricted_origin_and_policy(self):
         for name in ("index.html","live.js","capture.js","call.css"):

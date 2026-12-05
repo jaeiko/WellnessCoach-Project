@@ -26,6 +26,14 @@ function finish(ok, message) {
   process.exitCode=ok?0:1;
   socket.close();
 }
+function failure(code, reason) {
+  const text=String(reason||"").toLowerCase();
+  if(Number(code)===402 || (text.includes("prepay") && text.includes("deplet")))
+    return "prepayment_depleted";
+  if(Number(code)===429 || text.includes("quota"))return "rate_limited";
+  if([401,403,1008].includes(Number(code)))return "provider_permission";
+  return "provider_unavailable";
+}
 async function speak() {
   const stream=Buffer.concat([samples,Buffer.alloc(32000)]);
   for(let i=0;i<stream.length&&!done;i+=1280){
@@ -40,7 +48,7 @@ socket.onmessage=e=>{
   try{
     const msg=JSON.parse(typeof e.data === "string"?e.data:Buffer.from(e.data).toString("utf8"));
     if(msg.setupComplete && !started){started=true;speak().catch(()=>finish(false,"Failed to send PCM audio."));}
-    if(msg.error){finish(false,"Gemini rejected the Live session.");return;}
+    if(msg.error){finish(false,"Gemini Live: "+failure(msg.error.code,msg.error.message));return;}
     const c=msg.serverContent||{};
     heard+=c.inputTranscription?.text||"";
     transcript+=c.outputTranscription?.text||"";
@@ -57,5 +65,4 @@ socket.onmessage=e=>{
     }
   }catch{finish(false,"Malformed Gemini Live response.");}
 };
-socket.onerror=()=>finish(false,"Could not connect to Gemini Live.");
-socket.onclose=({code})=>{if(!done)finish(false,"Gemini Live closed before validation ("+code+").");};
+socket.onclose=({code,reason})=>{if(!done)finish(false,"Gemini Live: "+failure(code,reason)+" (close "+code+", setup="+started+", audio_bytes="+audioBytes+").");};

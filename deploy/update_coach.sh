@@ -12,9 +12,13 @@ node -e 'if (typeof WebSocket !== "function") {console.error("Node 22+ is requir
 before=$(gcloud run services describe "$service" "${args[@]}" --format=json)
 url=$(python3 -c 'import json,sys;print(json.load(sys.stdin)["status"]["url"])' <<<"$before")
 python3 -c 'import json,sys;t=json.load(sys.stdin)["status"]["traffic"];assert len([r for r in t if r.get("percent",0)>0])==1,"Existing traffic is split; review the release before changing traffic."' <<<"$before"
-gcloud run deploy "$service" "${args[@]}" --source="$root/backend-python" \
-  --build-service-account="projects/$project/serviceAccounts/wellnesscoach-build@$project.iam.gserviceaccount.com" \
-  --tag="$tag" --no-traffic --quiet
+if python3 -c 'import json,sys;s=json.load(sys.stdin)["status"];sys.exit(0 if any(t.get("tag")==sys.argv[1] and t.get("revisionName") and t.get("url") for t in s["traffic"]) else 1)' "$tag" <<<"$before"; then
+  echo "Reusing the staged revision for $tag."
+else
+  gcloud run deploy "$service" "${args[@]}" --source="$root/backend-python" \
+    --build-service-account="projects/$project/serviceAccounts/wellnesscoach-build@$project.iam.gserviceaccount.com" \
+    --tag="$tag" --no-traffic --quiet
+fi
 snapshot=$(gcloud run services describe "$service" "${args[@]}" --format=json)
 read -r candidate revision < <(python3 -c 'import json,sys;r=next(x for x in json.load(sys.stdin)["status"]["traffic"] if x.get("tag")==sys.argv[1]);print(r["url"],r["revisionName"])' "$tag" <<<"$snapshot")
 python3 "$root/deploy/verify_service.py" "$candidate"

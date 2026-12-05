@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
-from typing import Literal
 
 import httpx
+from google.genai.errors import APIError
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -69,6 +69,33 @@ def clean_photo(value: str) -> bytes:
             return out.getvalue()
     except (OSError, ValueError, binascii.Error, Image.DecompressionBombError):
         raise ValueError("JPEG 사진을 다시 골라 주세요.") from None
+
+
+def provider_failure(error):
+    """Return a fixed diagnostic and upstream status without logging user input or credentials."""
+    code = None
+    message = ""
+    if isinstance(error, APIError):
+        code, message = error.code, str(error.message or "")
+    elif isinstance(error, httpx.HTTPStatusError):
+        code = error.response.status_code
+        try:
+            message = str(error.response.json()["error"]["message"])
+        except (KeyError, TypeError, ValueError):
+            pass
+    if code == 402 or ("prepay" in message.lower() and "deplet" in message.lower()):
+        return "prepayment_depleted", code
+    if code == 429:
+        return "rate_limited", code
+    if code in (401, 403):
+        return "provider_permission", code
+    if code in (400, 404):
+        return "provider_request", code
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)) or code in (408, 504):
+        return "provider_timeout", code
+    if isinstance(error, ValueError):
+        return "invalid_estimate", code
+    return "provider_unavailable", code
 
 
 def provider_key():
