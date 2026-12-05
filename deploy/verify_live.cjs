@@ -26,7 +26,7 @@ if(relay){
 }
 const socket = new WebSocket(address);
 socket.binaryType="arraybuffer";
-let audioBytes=0, started=false, done=false, stopTime=0, firstAudio=0, transcript="", heard="";
+let awaitingGreeting=true, audioBytes=0, started=false, done=false, stopTime=0, firstAudio=0, transcript="", heard="";
 const send = x=>socket.send(JSON.stringify(x));
 const timeout=setTimeout(()=>finish(false,"Timed out waiting for a spoken answer."),52000);
 function finish(ok, message) {
@@ -57,7 +57,10 @@ socket.onopen=()=>send(relay ? {ticket:token,state} : {setup:{model,generationCo
 socket.onmessage=e=>{
   try{
     const msg=JSON.parse(typeof e.data === "string"?e.data:Buffer.from(e.data).toString("utf8"));
-    if(msg.setupComplete && !started){started=true;speak().catch(()=>finish(false,"Failed to send PCM audio."));}
+    if(msg.setupComplete && !started){
+      started=true;
+      send(relay ? {callStart:true} : {clientContent:{turns:[{role:"user",parts:[{text:"새 통화가 연결됐습니다. 지정된 첫 인사만 그대로 말하고 상대의 말을 기다리세요."}]}],turnComplete:true}});
+    }
     if(msg.error){finish(false,"Gemini Live: "+failure(msg.error.code,msg.error.message));return;}
     const c=msg.serverContent||{};
     heard+=c.inputTranscription?.text||"";
@@ -67,6 +70,15 @@ socket.onmessage=e=>{
       audioBytes+=Buffer.from(part.inlineData.data,"base64").length;
     }
     if(c.turnComplete && audioBytes>0){
+      if(awaitingGreeting){
+        const greeting=transcript.replace(/\s/g,"");
+        if(!/(웰시코기|웰시코르기)/.test(greeting)||!greeting.includes("건강")||!greeting.includes("필요")){
+          finish(false,"The assistant did not introduce itself before the caller spoke.");return;
+        }
+        console.log("PASS Korean opening greeting before microphone input.");
+        awaitingGreeting=false;audioBytes=0;firstAudio=0;transcript="";heard="";
+        speak().catch(()=>finish(false,"Failed to send PCM audio."));return;
+      }
       const recalled=/17|십\s*칠|seventeen/i.test(transcript);
       const ok=recalled && heard.trim().length>0;
       finish(ok,(ok?"PASS":"FAIL")+" Gemini Live speech-to-speech, "+audioBytes+" PCM bytes, first audio "+

@@ -72,6 +72,11 @@ class MediaRoutes(unittest.TestCase):
         class FakeSession:
             setup_complete = object()
 
+            async def send_client_content(self, *, turns, turn_complete):
+                self_outer.assertTrue(turn_complete)
+                self_outer.assertIn("새 통화", turns.parts[0].text)
+                await queue.put(b"greeting")
+
             async def send_realtime_input(self, audio):
                 await queue.put(audio.data)
 
@@ -89,6 +94,7 @@ class MediaRoutes(unittest.TestCase):
             queue = asyncio.Queue()
             yield FakeSession()
 
+        self_outer = self
         client = MagicMock()
         client.aio.__aenter__.return_value.live.connect = connect
         req = VoiceRequest(userId="alice",context={"goal":"17분 걷기"})
@@ -97,6 +103,10 @@ class MediaRoutes(unittest.TestCase):
             with self.client.websocket_connect("/voice/stream") as socket:
                 socket.send_json({"ticket":"test-only","state":req.model_dump_json()})
                 self.assertIn("setupComplete", socket.receive_json())
+                socket.send_json({"callStart":True})
+                intro = socket.receive_json()["serverContent"]["modelTurn"]["parts"][0]["inlineData"]["data"]
+                self.assertEqual(base64.b64decode(intro), b"greeting")
+                socket.send_json({"callStart":True})
                 socket.send_json({"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000",
                                                              "data":base64.b64encode(frame).decode()}}})
                 reply = socket.receive_json()["serverContent"]

@@ -15,7 +15,7 @@ from fastapi import HTTPException, WebSocketDisconnect
 from google.api_core.exceptions import FailedPrecondition, NotFound
 from google.genai import types
 
-from coach_media import VoiceRequest, live_setup, provider_failure, vertex_client
+from coach_media import CALL_START, VoiceRequest, live_setup, provider_failure, vertex_client
 from firebase_utils import initialize_firebase, require_active_account, set_user_data
 
 logger = logging.getLogger(__name__)
@@ -73,6 +73,7 @@ async def phone_audio(ws, session):
     loop = asyncio.get_running_loop()
     allowance = 64000.0
     last_frame = loop.time()
+    can_greet = True
     while True:
         text = await ws.receive_text()
         if len(text) > 22000:
@@ -81,6 +82,11 @@ async def phone_audio(ws, session):
             data = json.loads(text)
         except ValueError:
             raise AudioInputError("Invalid audio message") from None
+        if data == {"callStart": True}:
+            if can_greet:
+                can_greet = False
+                await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=CALL_START)]), turn_complete=True)
+            continue
         message = data.get("realtimeInput") if isinstance(data, dict) else None
         if not isinstance(message, dict):
             raise AudioInputError("Expected audio input")
@@ -99,6 +105,7 @@ async def phone_audio(ws, session):
         last_frame = now
         if allowance < 0 or not 0 < len(frame) <= 16000 or len(frame) % 2:
             raise AudioInputError("Invalid audio rate or frame")
+        can_greet = False
         await session.send_realtime_input(audio=types.Blob(data=frame, mime_type="audio/pcm;rate=16000"))
 
 

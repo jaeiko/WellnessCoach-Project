@@ -108,7 +108,7 @@ var CoachPocket = (function () {
         saved={key:id,id:index,day:day,items:photo.items,note:String(photo.note||"").slice(0,180)};
         s.meals=s.meals.concat([saved]).slice(-100);
       }
-      answer(mealText(saved)+"\n사진으로 추정해 기록했어요. "+(saved.note?saved.note+" ":"")+"‘식사 "+saved.id+"의 "+saved.items[0].name+" 100g으로 수정’처럼 고칠 수 있어요.",{suggestions:["식사 수정 방법","오늘 식사 기록 보여줘"]});
+      answer(mealText(saved)+"\n사진에 보이는 전체 양으로 추정해 기록했어요. "+(saved.note?saved.note+" ":"")+"‘식사 "+saved.id+"의 "+saved.items[0].name+" 100g으로 수정’처럼 고칠 수 있어요.",{suggestions:["식사 수정 방법","오늘 식사 기록 보여줘"]});
     }else if(op==="turn"){
       if(remember){
         var previous=s.notes.filter(function(n){return n.value===remember[1];})[0];
@@ -162,8 +162,17 @@ var CoachPocket = (function () {
           item.kcal=density(6);item.carbs=density(7);item.protein=density(8);item.fat=density(9);item.portionSource="직접 수정";
           answer("음식과 영양 성분을 고쳤어요.\n"+mealText(meal));
         }
+      }else if((match=text.match(/^식사\s*(\d+)의\s+(.{1,38}?)\s+(?:제외|빼\s*줘)$/))){
+        var target=s.meals.filter(function(m){return m.day===day && m.id===Number(match[1]);})[0];
+        var foodName=match[2].trim();
+        if(!target || target.items.filter(function(item){return item.name===foodName;}).length!==1)answer("식사 번호와 뺄 음식의 이름을 확인해 주세요.");
+        else {
+          target.items=target.items.filter(function(item){return item.name!==foodName;});
+          if(target.items.length)answer(foodName+"을 뺀 뒤 다시 계산했어요.\n"+mealText(target));
+          else {s.meals=s.meals.filter(function(m){return m!==target;});answer("남은 음식이 없어 해당 식사 기록을 지웠어요.");}
+        }
       }else if(/^식사\s*(?:기록)?\s*수정\s*(?:방법|도움말)$/.test(text)){
-        answer("양만 고치려면 ‘식사 1의 밥 100g으로 수정’이라고 해요. 이름과 영양 성분은 ‘식사 1의 밥 성분: 현미밥 150g, 210kcal, 탄수화물 40g, 단백질 4g, 지방 2g’처럼 먹은 양 전체를 적어요.");
+        answer("사진에 나온 양을 기준으로 추정해요. 실제 먹은 양은 ‘식사 1의 밥 100g으로 수정’, 먹지 않은 음식은 ‘식사 1의 밥 제외’로 고칠 수 있어요. 제품 표시가 있다면 ‘식사 1의 밥 성분: 현미밥 150g, 210kcal, 탄수화물 40g, 단백질 4g, 지방 2g’처럼 적어요.");
       }else if((match=text.match(/^(?:(\d{4}-\d\d-\d\d)\s*)?식사\s*(\d{1,3})(?:번)?(?:의)?\s+(.{1,45}?)\s+(\d{1,4})(?:\s*(?:그램|g))(?:으로|로)?\s*(?:수정|바꿔\s*줘)$/i))||
                (match=text.match(/^(?:(\d{4}-\d\d-\d\d)\s*)?식사\s*(\d{1,3})(?:번)?(?:의)?\s+(.{1,45}?)\s+(반)(?:만)?\s*(?:먹었어|먹었어요)$/))||
                (match=text.match(/^()()(.{1,45}?)(?:은|는|을|를)\s*(반)만\s*먹었(?:어|어요)$/))){

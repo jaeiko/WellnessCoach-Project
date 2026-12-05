@@ -1,6 +1,6 @@
 "use strict";
 const phase=document.getElementById("phase"), caption=document.getElementById("caption"), start=document.getElementById("start");
-let socket=null, mic=null, audio=null, capture=null, active=false, ready=false, retried=false;
+let socket=null, mic=null, audio=null, capture=null, active=false, ready=false, retried=false, greeted=false;
 let seq=0, queued=0, nextPlay=0, timer=0, user="", coach="", chain=Promise.resolve();
 const playing=new Set();
 function nativeEvent(event){
@@ -72,7 +72,14 @@ window.receiveTicket=function(data){
       if(id!==seq||ws!==socket)return;
       const msg=JSON.parse(typeof event.data==="string"?event.data:await event.data.text());
       if(id!==seq||ws!==socket)return;
-      if(msg.setupComplete){clearTimeout(timer);ready=true;phase.textContent="듣고 있어요";return;}
+      if(msg.setupComplete){
+        clearTimeout(timer);ready=true;phase.textContent="듣고 있어요";
+        if(!greeted){
+          greeted=true;
+          ws.send(JSON.stringify(relay ? {callStart:true} : {clientContent:{turns:[{role:"user",parts:[{text:"새 통화가 연결됐습니다. 지정된 첫 인사만 그대로 말하고 상대의 말을 기다리세요."}]}],turnComplete:true}}));
+        }
+        return;
+      }
       if(msg.error){providerClosed(msg.error.code,msg.error.message);return;}
       const c=msg.serverContent||{};
       if(c.interrupted){flush();commit(true);phase.textContent="듣고 있어요";}
@@ -91,7 +98,7 @@ window.receiveTicket=function(data){
 };
 start.onclick=async()=>{
   if(active)return;
-  active=true;retried=false;const id=++seq;start.disabled=true;start.hidden=true;
+  active=true;retried=false;greeted=false;const id=++seq;start.disabled=true;start.hidden=true;
   try{
     audio=new AudioContext();await audio.resume();
     if(id!==seq)return;
