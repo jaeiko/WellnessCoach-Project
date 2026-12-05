@@ -75,3 +75,4 @@ token.json
 !/firebase/firestore.indexes.json
 /firebase/*-debug.log
 /firebase/.firebase/
+/ios-app/FirebasePhone.local.xcconfig

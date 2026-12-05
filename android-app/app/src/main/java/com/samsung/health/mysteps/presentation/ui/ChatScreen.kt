@@ -64,7 +64,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
     val state by viewModel.state.collectAsStateWithLifecycle()
     val demo = BuildConfig.WELLNESS_DEMO
     var sheet by rememberSaveable { mutableStateOf(false) }
-    var attachDay by rememberSaveable { mutableStateOf(false) }
+    var attachDay by rememberSaveable { mutableStateOf(viewModel.dayAttachment) }
     var input by rememberSaveable { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     val live = !demo && guide.receiving && guide.chatHealth && (!attachDay || day == LocalDate.now())
@@ -135,6 +135,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
     val latestWatch = packet?.takeIf { guide.watch && !it.stopped && now - it.sent in -5_000..90_000 }
     val dataStatus = when {
         demo -> "예시 기록"
+        attachDay && state.access.any -> "건강 기록 연결됨"
         !live -> "기록 연결"
         latestWatch != null -> "워치 기록 수신 중"
         records.isNotEmpty() -> "건강 기록 연결됨"
@@ -264,7 +265,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
                 if (guide.automatic) TextButton(onClick = { viewModel.pauseToday(); sheet = false; notice = "오늘은 먼저 제안하지 않을게요." }) { Text("오늘은 먼저 제안받지 않기") }
             }
             if (!live) Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = attachDay, onCheckedChange = { viewModel.recordUseChanged(); attachDay = it })
+                Checkbox(checked = attachDay, onCheckedChange = { viewModel.recordUseChanged(); viewModel.dayAttachment=it; attachDay = it })
                 Text("${day.monthValue}월 ${day.dayOfMonth}일 걸음과 수면 첨부")
             }
             if (!demo) {

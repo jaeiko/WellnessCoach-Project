@@ -11,6 +11,7 @@ enum WellnessPolicyError: Error { case changed }
 private enum FirebaseIdentityError: Error { case deleted }
 
 actor WellnessAPI {
+    static let shared = WellnessAPI()
     private let service = "WellnessCoach.Firebase"
     private var identityTask: Task<(String, String), Error>?
     private var identity: (user: String, token: String, expiry: Date)?
@@ -30,6 +31,61 @@ actor WellnessAPI {
     }
     private func keychainQuery(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
+    }
+
+    private func storedData(_ key: String) throws -> Data? {
+        var item: CFTypeRef?
+        let query = keychainQuery(key).merging([kSecReturnData as String:true]) { _, value in value }
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data else { throw MindError("기기를 잠금 해제한 뒤 다시 열어 주세요.") }
+        return data
+    }
+
+    private func storeData(_ value: String, key: String) throws {
+        let query = keychainQuery(key)
+        let attrs: [String:Any] = [kSecValueData as String:Data(value.utf8), kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            guard SecItemAdd(query.merging(attrs){_,v in v} as CFDictionary,nil) == errSecSuccess else { throw MindError("로그인을 저장하지 못했어요.") }
+        } else if status != errSecSuccess { throw MindError("로그인을 저장하지 못했어요.") }
+    }
+
+    private var appKey: String { Bundle.main.object(forInfoDictionaryKey:"FirebaseAPIKey") as? String ?? "" }
+
+    func verifiedPhoneUID() throws -> String? {
+        guard try storedData(appKey) != nil, let saved = try storedData(appKey + ".phone") else { return nil }
+        return String(data:saved,encoding:.utf8)
+    }
+
+    func confirmPhone(_ verification: String, code: String) async throws -> String {
+        guard !appKey.isEmpty, code.range(of:"^[0-9]{6}$",options:.regularExpression) != nil else { throw MindError("문자로 받은 숫자 6자리를 확인해 주세요.") }
+        if let pending = identityTask { _ = try await pending.value }
+        var previousUID: String?
+        var body = ["sessionInfo":verification,"code":code]
+        if try storedData(appKey) != nil {
+            let (uid,token) = try await credential(appKey)
+            previousUID = uid; body["idToken"] = token
+        }
+        var url = URLComponents(string:"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber")!
+        url.queryItems = [URLQueryItem(name:"key",value:appKey)]
+        var req = URLRequest(url:url.url!)
+        req.httpMethod = "POST"
+        req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        req.setValue(Bundle.main.bundleIdentifier,forHTTPHeaderField:"X-Ios-Bundle-Identifier")
+        req.httpBody = try JSONSerialization.data(withJSONObject:body)
+        let (data,response) = try await session.data(for:req)
+        let reply = try JSONSerialization.jsonObject(with:data) as? [String:Any]
+        if reply?["temporaryProof"] != nil || (reply?["error"] as? [String:Any])?["message"] as? String == "PHONE_NUMBER_EXISTS" {
+            throw MindError("이미 다른 계정에 연결한 번호예요. 이 기기의 기록은 그대로 있어요.")
+        }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let uid=reply?["localId"] as? String,
+              let token=reply?["idToken"] as? String, let refresh=reply?["refreshToken"] as? String,
+              previousUID==nil || previousUID==uid else { throw MindError("인증번호와 유효 시간을 확인하고 다시 시도해 주세요.") }
+        try storeData(refresh,key:appKey)
+        identity=(uid,token,Date().addingTimeInterval(3300))
+        try storeData(uid,key:appKey+".phone")
+        return uid
     }
 
     private func exchange(_ key: String) async throws -> (String, String) {
@@ -90,6 +146,7 @@ actor WellnessAPI {
         }
         let result = SecItemDelete(query as CFDictionary)
         guard result == errSecSuccess || result == errSecItemNotFound else { throw MindError("로그인 정보를 지우지 못했어요.") }
+        SecItemDelete(keychainQuery(key+".phone") as CFDictionary)
         identity = nil
     }
 
@@ -103,7 +160,11 @@ actor WellnessAPI {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "FirebaseAPIKey") as? String, !key.isEmpty else {
             throw MindError("Firebase API 설정이 필요해요.")
         }
+        guard let verified = try verifiedPhoneUID(), UserDefaults.standard.string(forKey:"wellco.setup.uid") == verified else {
+            throw MindError("휴대폰 인증과 건강 앱 연결을 먼저 마쳐 주세요.")
+        }
         let (uid, token) = try await credential(key)
+        guard uid == verified else { throw MindError("휴대폰 번호를 다시 인증해 주세요.") }
         data["userId"] = uid
         return try await send(route, body: data, token: token, demo: false, consent: consent)
     }

@@ -22,5 +22,13 @@ def disclosure(demo=False):
         "geminiCache": not demo and bool(os.getenv("GEMINI_CACHE_NAME")),
         "policyUrl": policy if url.scheme == "https" and url.hostname else "",
     }
+    if not demo:
+        from coach_media import uses_vertex
+        if uses_vertex():
+            region = os.getenv("WELLNESS_VERTEX_LIVE_LOCATION") or "asia-south1"
+            region_name = {"asia-south1":"인도 뭄바이", "us-central1":"미국 아이오와", "us":"미국", "eu":"유럽연합"}.get(region, region)
+            info["mediaProvider"] = "Google Cloud Vertex AI"
+            info["media"] = (f"통화 음성은 서울 서버를 거쳐 Google Cloud의 {region_name} 리전으로 전송돼요. "
+                             "고른 식사 사진은 Google Cloud의 Gemini로 보내요. 웰코 서버에는 음성 원본과 사진을 저장하지 않아요.")
     info["version"] = sha256(("sharing-v1:" + json.dumps(info, sort_keys=True)).encode()).hexdigest()
     return info

@@ -72,6 +72,61 @@ class FirebaseFlows(unittest.TestCase):
         self.addCleanup(erase_account, self.db, uid, self.bookings)
         return uid, {"Authorization": "Bearer " + result["idToken"]}
 
+    def test_vertex_grant_is_bound_to_the_context_expires_and_is_consumed_once(self):
+        from vertex_voice import consume_grant, grant_ref
+        uid, headers = self.account()
+        with patch.dict(os.environ, WELLNESS_MEDIA_PROVIDER="vertex"):
+            consent = self.client.get("/privacy").json()
+            self.assertEqual(consent["mediaProvider"], "Google Cloud Vertex AI")
+            body = {"userId":uid, "context":{"goal":"점심 뒤 17분 걷기"}}
+            headers["X-Wellness-Consent"] = consent["version"]
+            grant = self.client.post("/voice/session", json=body, headers=headers).json()
+            doc = grant_ref(self.db, uid)
+            self.assertEqual(set(doc.get().to_dict()), {"digest","expiresAt"})
+            self.assertNotIn(grant["token"], str(doc.get().to_dict()))
+            with self.assertRaises(ValueError):
+                consume_grant(grant["token"], grant["state"].replace("17분","30분"))
+            def redeem():
+                try:
+                    return consume_grant(grant["token"], grant["state"]).context
+                except ValueError as exc:
+                    if str(exc) != "Invalid or expired voice grant":
+                        raise
+                    return None
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                outcomes = list(pool.map(lambda _: redeem(), range(2)))
+            self.assertCountEqual(outcomes, [body["context"],None])
+            self.assertFalse(doc.get().exists)
+            new = self.client.post("/voice/session", json=body, headers=headers).json()
+            doc.update({"expiresAt": datetime.now(timezone.utc) - timedelta(seconds=1)})
+            with self.assertRaises(ValueError):
+                consume_grant(new["token"], new["state"])
+            erase_account(self.db, uid, self.bookings)
+            self.assertFalse(doc.get().exists)
+
+    def test_phone_link_preserves_anonymous_uid_and_survey_after_signin(self):
+        uid, headers = self.account()
+        original = self.db.collection("users").document(uid).collection("surveys").document("phone_fixture")
+        original.set({"answer":"합성 문진 답변"})
+        endpoint = f"http://{AUTH}/identitytoolkit.googleapis.com/v1/accounts:"
+        number = "+16505550172"
+
+        def verify_sms(token=None):
+            session = httpx.post(endpoint+"sendVerificationCode?key=fixture", json={"phoneNumber":number}).raise_for_status().json()["sessionInfo"]
+            codes = httpx.get(f"http://{AUTH}/emulator/v1/projects/{PROJECT}/verificationCodes").raise_for_status().json()["verificationCodes"]
+            code = next(x["code"] for x in codes if x["sessionInfo"] == session)
+            body = {"sessionInfo":session, "code":code}
+            if token: body["idToken"] = token
+            return httpx.post(endpoint+"signInWithPhoneNumber?key=fixture",json=body).raise_for_status().json()
+
+        self.assertEqual(verify_sms(headers["Authorization"][7:])["localId"],uid)
+        returning=verify_sms()
+        self.assertEqual(returning["localId"],uid)
+        self.assertEqual(auth.verify_id_token(returning["idToken"])["phone_number"],number)
+        self.assertEqual(original.get().to_dict()["answer"],"합성 문진 답변")
+        self.assertTrue(self.client.post("/account/delete",json={"userId":uid},headers={"Authorization":"Bearer "+returning["idToken"]}).json()["deleted"])
+        self.assertFalse(original.get().exists)
+
     def test_read_only_connection_check_uses_both_emulators(self):
         from check_firebase import check
         self.assertEqual(check(PROJECT), {"project": PROJECT, "Auth": "emulator", "Firestore": "emulator"})

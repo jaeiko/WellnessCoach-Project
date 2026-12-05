@@ -17,7 +17,8 @@ if python3 -c 'import json,sys;s=json.load(sys.stdin)["status"];sys.exit(0 if an
 else
   gcloud run deploy "$service" "${args[@]}" --source="$root/backend-python" \
     --build-service-account="projects/$project/serviceAccounts/wellnesscoach-build@$project.iam.gserviceaccount.com" \
-    --tag="$tag" --no-traffic --quiet
+    --update-env-vars="WELLNESS_MEDIA_PROVIDER=vertex,WELLNESS_VERTEX_LIVE_LOCATION=${WELLNESS_VERTEX_LIVE_LOCATION:-asia-south1}" \
+    --timeout=1000s --tag="$tag" --no-traffic --quiet
 fi
 snapshot=$(gcloud run services describe "$service" "${args[@]}" --format=json)
 read -r candidate revision < <(python3 -c 'import json,sys;r=next(x for x in json.load(sys.stdin)["status"]["traffic"] if x.get("tag")==sys.argv[1]);print(r["url"],r["revisionName"])' "$tag" <<<"$snapshot")

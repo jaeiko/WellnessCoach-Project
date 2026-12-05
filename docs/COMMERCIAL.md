@@ -101,3 +101,11 @@ python migrate_bookings.py /private/bookings.db
 앱의 **계정과 기록 삭제**에서 영구 삭제 내용을 확인하고 실행한다. 서버는 삭제 요청을 먼저 기록해 뒤늦은 대화 저장과 예약을 차단한다. 예약·상담 메모와 사용자 하위 문서를 모두 지우고 마지막에 Auth 사용자를 삭제한다. 완료한 앱은 이 기기의 일기·컨디션·습관·인증 정보도 지운다. 실패할 경우 앱에서 재시도할 수 있다. 운영 환경에서는 같은 서버 이미지로 `python -m finish_deletions`를 주기적으로 실행해 배포 중 중단된 요청도 마무리한다. 완료 표식에는 1일 만료를 설정한다. 기기의 HealthKit·Samsung Health 원본이나 외부 AI 사업자의 로그는 이 삭제 범위에 포함되지 않는다. [Apple 계정 삭제 지침](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
 
 App Store Connect에는 실제 운영자의 개인정보 처리방침과 지원 연락처, 데이터 사용 신고, 앱 아이콘과 스크린샷, 심사용 서비스 접근 방법이 필요하다. HealthKit 권한과 한국어 마이크·음성 처리는 서명한 iPhone에서 확인해야 한다. 실제 제휴 상담사와 연결할 때는 자격·일정·통화 부재 절차를 검증하고, AI 대화는 웰니스 용도와 위기 대응 한계를 설명한다. 상용 출시에서는 AI 사용량 한도, 파트너 접근 권한, 백업 보존 기간을 운영자가 정한다. [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) · [Apple SDK 요구사항](https://developer.apple.com/support/upcoming-requirements/)
+
+## 휴대폰 번호 인증과 건강 앱 연결
+
+첫 실행에서 휴대폰 번호를 확인한 다음 Android는 삼성 헬스나 헬스 커넥트의 읽기 항목을 하나 이상 선택한다. iPhone은 Apple 건강 권한 화면에서 항목을 선택한다. Apple은 읽기를 거절한 상태와 읽을 값이 없는 상태를 구별해 알려주지 않는다. 이미 익명으로 로그인한 사람은 같은 사용자 ID에 번호를 연결한다. 번호가 다른 계정과 충돌하면 기존 기록을 유지한다.
+
+Cloud Shell에서 `python3 deploy/phone_setup.py`를 실행하면 연결된 Firebase 프로젝트의 SMS 설정과 iOS 앱 ID를 확인한다. 한국으로 문자 발송을 활성화하기로 정한 경우 `--enable-kr`를 사용한다. 기존 허용 국가를 유지한다. Android의 Firebase 앱 등록에는 배포 서명의 SHA-1과 SHA-256을 등록한다. iPhone은 Xcode의 `WELCO_FIREBASE_APP_ID`에 프로젝트의 공개 iOS 앱 ID를 넣는다. 같은 체크아웃에서 `python3 deploy/phone_setup.py --from-plist GoogleService-Info.plist`를 실행해도 된다. 실기기에서 SMS 수신 후 링크를 마치고 같은 계정으로 재로그인해 이전 문진을 확인한다.
+
+서울 서버는 식사 사진을 기존 채팅 프로젝트의 Vertex AI에 전달한다. 음성은 같은 서버에서 1회용 연결 코드를 확인한 뒤 Vertex AI Gemini 3.8 Live로 중계한다. Cloud Run과 Firestore는 서울이며 음성 모델의 위치는 `WELLNESS_VERTEX_LIVE_LOCATION`에서 정한다. 앱은 해당 지역과 전송 항목을 설명한 다음 동의를 받는다. [Vertex AI 실시간 음성](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/live-api)

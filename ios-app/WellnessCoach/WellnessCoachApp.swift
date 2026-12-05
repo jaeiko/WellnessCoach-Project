@@ -1,9 +1,18 @@
 import SwiftUI
 import WebKit
+import FirebaseAuth
+import FirebaseCore
 
 @main
 struct WellnessCoachApp: App {
-    var body: some Scene { WindowGroup { MindView() } }
+    var body: some Scene {
+        WindowGroup {
+            if (Bundle.main.object(forInfoDictionaryKey:"WellnessDemo") as? String) == "YES" { MindView() }
+            else { FirstRunView().onOpenURL { url in
+                if FirebaseApp.app() != nil { _ = Auth.auth().canHandle(url) }
+            } }
+        }
+    }
 }
 
 struct MindView: UIViewControllerRepresentable {
@@ -16,7 +25,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
     private var web: WKWebView!
     private let health = HealthReader()
     private let speech = SpeechInput()
-    private let api = WellnessAPI()
+    private let api = WellnessAPI.shared
     private weak var liveCall: LiveCallController?
     private let demo = (Bundle.main.object(forInfoDictionaryKey: "WellnessDemo") as? String) == "YES"
     private var store: [String: Any] = [:]
@@ -117,6 +126,12 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         switch action {
         case "bootstrap":
             guard storageReady else { throw MindError("저장된 일기를 열 수 없어요. 기기를 잠금 해제한 뒤 다시 실행해주세요.") }
+            if !demo, store["setupReadApplied"] == nil, UserDefaults.standard.object(forKey:"wellco.setup.read") != nil {
+                let read=UserDefaults.standard.bool(forKey:"wellco.setup.read")
+                try write("chatHealth",read)
+                if read { try write("requestedHealth",true) }
+                try write("setupReadApplied",true)
+            }
             if store["chatSession"] == nil { try write("chatSession", "session_" + UUID().uuidString) }
             guard let rulesURL = Bundle.main.url(forResource: "chat-commands", withExtension: "tsv", subdirectory: "mobile-ui") else {
                 throw MindError("대화 기능을 열지 못했어요.")
@@ -137,6 +152,9 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             try await api.eraseAccount(demo: demo, demoUID: store["demoUID"] as? String)
             try JSONSerialization.data(withJSONObject: [String: Any]()).write(to: storeURL, options: [.atomic, .completeFileProtection])
             store = [:]
+            UserDefaults.standard.removeObject(forKey:"wellco.setup.uid")
+            UserDefaults.standard.removeObject(forKey:"wellco.setup.read")
+            NotificationCenter.default.post(name:.init("WelcoAccountErased"),object:nil)
             pageGeneration += 1
             web.loadFileURL(startPage, allowingReadAccessTo: startPage.deletingLastPathComponent())
         case "disclosure":

@@ -61,6 +61,28 @@ class MainActivity : ComponentActivity() {
                 bars.isAppearanceLightNavigationBars = lightBars
             }
             PhoneAppTheme {
+                if (!BuildConfig.WELLNESS_DEMO) {
+                    val firebase = remember { com.google.firebase.auth.FirebaseAuth.getInstance() }
+                    var verifiedUid by remember { mutableStateOf(firebase.currentUser?.takeIf { !it.phoneNumber.isNullOrBlank() }?.uid) }
+                    DisposableEffect(firebase) {
+                        val listener = com.google.firebase.auth.FirebaseAuth.IdTokenListener { auth ->
+                            verifiedUid = auth.currentUser?.takeIf { !it.phoneNumber.isNullOrBlank() }?.uid
+                        }
+                        firebase.addIdTokenListener(listener)
+                        onDispose { firebase.removeIdTokenListener(listener) }
+                    }
+                    var finished by remember(verifiedUid) { mutableStateOf(verifiedUid?.let(identity::healthSetupComplete)==true) }
+                    if (!finished) {
+                        FirstRun(this@MainActivity, verifiedUid != null, state.access.any, ::requestHealthPermissions, { verifiedUid=it }) { linked ->
+                            verifiedUid?.let { uid ->
+                                identity.finishHealthSetup(uid,linked)
+                                finished = true
+                                if (linked) viewModel.readAllHealthData()
+                            }
+                        }
+                        return@PhoneAppTheme
+                    }
+                }
                 if (showSharing) SharingConsentDialog(api::disclosure, accept = {
                     identity.acceptDisclosure(it); viewModel.refreshPrivacy(); showSharing = false
                     val action = afterSharing; afterSharing = null; action?.invoke()

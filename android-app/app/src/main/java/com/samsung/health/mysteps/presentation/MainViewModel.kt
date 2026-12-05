@@ -50,6 +50,9 @@ class MainViewModel @Inject constructor(
     val dailySettings get() = dailyCoach.settings
     val packet get() = dailyCoach.packet
     suspend fun latestRecords() = dailyCoach.synced()
+    var dayAttachment: Boolean
+        get() = identity.dayAttachment
+        set(value) { identity.dayAttachment=value }
     val practice get() = identity.practice
     fun guide(id: String?) = identity.guides.find { it.id == id }
     fun setChatHealth(enabled: Boolean) {

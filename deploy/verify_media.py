@@ -36,7 +36,7 @@ def voice(url, uid, headers):
     ticket = request(url + "/voice/session", body, headers)
     print("PASS /voice/session, single-use ticket received. Checking audio.", flush=True)
     # Only the child process receives the one-use credential, on stdin.
-    result = subprocess.run(["node", str(HERE / "verify_live.cjs")], input=json.dumps(ticket),
+    result = subprocess.run(["node", str(HERE / "verify_live.cjs"), url], input=json.dumps(ticket),
                             text=True, timeout=65)
     if result.returncode:
         raise RuntimeError("Audio round trip did not pass.")

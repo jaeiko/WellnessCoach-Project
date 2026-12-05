@@ -3,8 +3,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
-const { token, model } = JSON.parse(fs.readFileSync(0, "utf8"));
-if (typeof WebSocket !== "function" || !token?.startsWith("auth_tokens/"))
+const { token, model, transport, state } = JSON.parse(fs.readFileSync(0, "utf8"));
+const relay=transport==="vertex";
+if (typeof WebSocket !== "function" || !(relay ? typeof state==="string" && /^[A-Za-z0-9_-]{43}$/.test(token) : token?.startsWith("auth_tokens/")))
   throw new Error("Node 22+ and a fresh Gemini Live ticket are required.");
 const wav = fs.readFileSync(path.join(__dirname,"fixtures","walking-goal.wav"));
 let pos = 12;
@@ -14,7 +15,16 @@ while (pos + 8 <= wav.length && wav.toString("ascii",pos,pos+4) !== "data") {
 }
 if(pos+8>=wav.length)throw new Error("Invalid synthetic speech WAV.");
 const samples = wav.subarray(pos+8,pos+8+wav.readUInt32LE(pos+4));
-const socket = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(token));
+let address;
+if(relay){
+  const origin=new URL(process.argv[2]);
+  if(origin.protocol!=="https:" || !origin.hostname.endsWith(".run.app") || origin.port || origin.username || origin.password)
+    throw new Error("A Cloud Run HTTPS origin is required.");
+  address="wss://"+origin.host+"/voice/stream";
+}else{
+  address="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(token);
+}
+const socket = new WebSocket(address);
 socket.binaryType="arraybuffer";
 let audioBytes=0, started=false, done=false, stopTime=0, firstAudio=0, transcript="", heard="";
 const send = x=>socket.send(JSON.stringify(x));
@@ -31,7 +41,7 @@ function failure(code, reason) {
   if(Number(code)===402 || (text.includes("prepay") && text.includes("deplet")))
     return "prepayment_depleted";
   if(Number(code)===429 || text.includes("quota"))return "rate_limited";
-  if([401,403,1008].includes(Number(code)))return "provider_permission";
+  if(text==="provider_permission" || [401,403,1008].includes(Number(code)))return "provider_permission";
   return "provider_unavailable";
 }
 async function speak() {
@@ -43,7 +53,7 @@ async function speak() {
   }
   if(!done)send({realtimeInput:{audioStreamEnd:true}});
 }
-socket.onopen=()=>send({setup:{model,generationConfig:{responseModalities:["AUDIO"]}}});
+socket.onopen=()=>send(relay ? {ticket:token,state} : {setup:{model,generationConfig:{responseModalities:["AUDIO"]}}});
 socket.onmessage=e=>{
   try{
     const msg=JSON.parse(typeof e.data === "string"?e.data:Buffer.from(e.data).toString("utf8"));

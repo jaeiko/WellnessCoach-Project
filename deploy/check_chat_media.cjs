@@ -67,19 +67,19 @@ async function main(){
     console.log("PASS chat UI: corrected goal after 42 turns, interrupted checkup, photo upload, portion edit/restart, four viewports. Local fact p50="+times[21].toFixed(1)+"ms p95="+times[39].toFixed(1)+"ms (Chromium + synthetic native bridge).");
     const ctx=await browser.newContext({permissions:["microphone"]});const live=await ctx.newPage();
     await live.addInitScript(()=>{
-      window.events=[];window.frameSizes=[];window.WelcoLive={post(raw){let ev=JSON.parse(raw);window.events.push(ev);if(ev.type==="ticket")queueMicrotask(()=>window.receiveTicket({token:"auth_tokens/fixture",model:"models/fixture"}));}};
+      window.events=[];window.frameSizes=[];window.WelcoLive={post(raw){let ev=JSON.parse(raw);window.events.push(ev);if(ev.type==="ticket")queueMicrotask(()=>window.receiveTicket({token:"A".repeat(43),model:"gemini-3.8-live",transport:"vertex",state:"fixture-state"}));}};
       const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia=async opts=>{const stream=await get(opts);window.tracks=stream.getTracks();return stream;};
       window.WebSocket=class {
         static OPEN=1;readyState=1;bufferedAmount=0;
-        constructor(){window.wire=this;queueMicrotask(()=>this.onopen?.());}
+        constructor(url){window.socketURL=url;window.wire=this;queueMicrotask(()=>this.onopen?.());}
         receive(obj){this.onmessage?.({data:JSON.stringify(obj)});}
-        send(raw){let msg=JSON.parse(raw);if(msg.setup)this.receive({setupComplete:{}});if(msg.realtimeInput)window.frameSizes.push(atob(msg.realtimeInput.audio.data).length);}
+        send(raw){let msg=JSON.parse(raw);if(msg.ticket==="A".repeat(43)&&msg.state==="fixture-state")this.receive({setupComplete:{}});if(msg.realtimeInput)window.frameSizes.push(atob(msg.realtimeInput.audio.data).length);}
         close(){this.readyState=3;}
       };
     });
     await live.goto(origin+"/call/index.html");await live.locator("#start").click();
-    await live.waitForFunction(()=>window.frameSizes.length>=3);assert.equal(await live.evaluate(()=>window.frameSizes[0]),1280);
+    await live.waitForFunction(()=>window.frameSizes.length>=3);assert.equal(await live.evaluate(()=>window.frameSizes[0]),1280);assert.equal(await live.evaluate(()=>window.socketURL),"wss://"+new URL(origin).host+"/voice/stream");
     await live.evaluate(()=>wire.receive({serverContent:{inputTranscription:{text:"오늘 목표"},outputTranscription:{text:"점심 뒤 걷기"},modelTurn:{parts:[{inlineData:{mimeType:"audio/pcm;rate=24000",data:btoa("\0".repeat(48000))}}]}}}));
     await live.waitForFunction(()=>document.querySelector("#phase").textContent.includes("말하고"));
     await live.evaluate(()=>wire.receive({serverContent:{interrupted:true}}));

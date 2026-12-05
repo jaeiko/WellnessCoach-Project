@@ -71,6 +71,16 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
             edit.apply()
         }
 
+    fun healthSetupComplete(uid: String) = preferences.getString("setup_uid", null) == uid
+
+    var dayAttachment: Boolean
+        get() = preferences.getBoolean("attach_day_default",false)
+        set(enabled) { preferences.edit().putBoolean("attach_day_default",enabled).apply() }
+
+    fun finishHealthSetup(uid: String, linked: Boolean) {
+        check(uid.isNotBlank() && preferences.edit().putString("setup_uid",uid).putBoolean("attach_day_default",linked).commit())
+    }
+
     fun chatSession(): String = preferences.getString("chat_session", null) ?: "session_${UUID.randomUUID()}".also {
         preferences.edit().putString("chat_session", it).apply()
     }
@@ -92,7 +102,8 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
         }
         check(sharingAllowed)
         val auth = FirebaseAuth.getInstance()
-        val user = auth.currentUser ?: auth.signInAnonymously().await().user ?: error("Authentication failed")
+        val user = auth.currentUser ?: error("먼저 휴대폰 번호를 인증해 주세요.")
+        check(!user.phoneNumber.isNullOrBlank() && healthSetupComplete(user.uid)) { "건강 앱 연결을 먼저 마쳐 주세요." }
         val token = user.getIdToken(false).await().token ?: error("Token unavailable")
         user.uid to "Bearer $token"
     }

@@ -1,16 +1,20 @@
+import asyncio
 import base64
+from contextlib import asynccontextmanager
 import io
+import json
 import os
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+from google.genai import types
 from google.genai.errors import ClientError
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import ValidationError
 
-from coach_media import Food, VoiceRequest, clean_photo, provider_failure, voice_ticket
+from coach_media import Food, VoiceRequest, clean_photo, describe_meal, provider_failure, voice_ticket
 from server import create_app
 
 
@@ -61,6 +65,45 @@ class MediaRoutes(unittest.TestCase):
             response = httpx.Response(code, json={"error":{"message":"fixture"}}, request=httpx.Request("POST","https://example.invalid"))
             self.assertEqual(provider_failure(httpx.HTTPStatusError("status", request=response.request, response=response)), (label,code))
 
+    def test_vertex_socket_receives_microphone_frames_and_returns_audio_and_transcript(self):
+        queue = None
+        frame = b"\xff\xfc" * 640
+
+        class FakeSession:
+            setup_complete = object()
+
+            async def send_realtime_input(self, audio):
+                await queue.put(audio.data)
+
+            async def receive(self):
+                data = await queue.get()
+                yield types.LiveServerMessage(server_content=types.LiveServerContent(
+                    model_turn=types.Content(parts=[types.Part.from_bytes(data=data, mime_type="audio/pcm;rate=24000")]),
+                    output_transcription=types.Transcription(text="17분 걷기"), turn_complete=True))
+
+        @asynccontextmanager
+        async def connect(model, config):
+            nonlocal queue
+            self.assertEqual(model,"gemini-3.8-live")
+            self.assertIn("17분",config["system_instruction"])
+            queue = asyncio.Queue()
+            yield FakeSession()
+
+        client = MagicMock()
+        client.aio.__aenter__.return_value.live.connect = connect
+        req = VoiceRequest(userId="alice",context={"goal":"17분 걷기"})
+        with patch.dict(os.environ,WELLNESS_MEDIA_PROVIDER="vertex"), patch(
+                "vertex_voice.consume_grant",return_value=req), patch("vertex_voice.vertex_client",return_value=client):
+            with self.client.websocket_connect("/voice/stream") as socket:
+                socket.send_json({"ticket":"test-only","state":req.model_dump_json()})
+                self.assertIn("setupComplete", socket.receive_json())
+                socket.send_json({"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000",
+                                                             "data":base64.b64encode(frame).decode()}}})
+                reply = socket.receive_json()["serverContent"]
+                self.assertTrue(reply["turnComplete"])
+                self.assertEqual(reply["outputTranscription"]["text"], "17분 걷기")
+                self.assertEqual(base64.b64decode(reply["modelTurn"]["parts"][0]["inlineData"]["data"]),frame)
+
     def test_live_assets_have_restricted_origin_and_policy(self):
         for name in ("index.html","live.js","capture.js","call.css"):
             r=self.client.get("/live-call/"+name)
@@ -70,6 +113,20 @@ class MediaRoutes(unittest.TestCase):
 
 
 class TicketConstraints(unittest.IsolatedAsyncioTestCase):
+    async def test_vision_uses_the_vertex_project_even_when_an_old_developer_key_exists(self):
+        client = MagicMock()
+        response = AsyncMock()
+        client.aio.__aenter__.return_value.models.generate_content = response
+        response.return_value.text = json.dumps({"items":[],"note":"빈 접시"})
+        credentials = object()
+        with patch.dict(os.environ, WELLNESS_MEDIA_PROVIDER="vertex", WELLNESS_FIREBASE_PROJECT="demo-wellness-local",
+                        GOOGLE_CLOUD_LOCATION="global", GOOGLE_API_KEY="unused-fixture"), patch(
+                "coach_media.cloud_identity", return_value=(credentials,"unused")), patch(
+                "coach_media.genai.Client",return_value=client) as factory:
+            self.assertEqual(await describe_meal(b"fixture"),{"items":[],"note":"빈 접시"})
+        factory.assert_called_once_with(vertexai=True, credentials=credentials, project="demo-wellness-local",location="global")
+        self.assertEqual(response.await_args.kwargs["contents"][0].inline_data.mime_type,"image/jpeg")
+
     async def test_provider_receives_single_use_locked_audio_setup(self):
         http=AsyncMock()
         response=MagicMock();response.json.return_value={"name":"auth_tokens/fake"}

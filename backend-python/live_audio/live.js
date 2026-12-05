@@ -40,7 +40,7 @@ function providerClosed(code, reason){
   const message=String(reason||"").toLowerCase();
   if(Number(code)===402 || (message.includes("prepay") && message.includes("deplet"))){
     stop("지금은 웰코와 통화할 수 없어요. 마이크를 껐어요. 채팅은 계속할 수 있어요.");
-  }else if([401,403,1008].includes(Number(code))){
+  }else if(message==="provider_permission" || [401,403,1008].includes(Number(code))){
     stop("통화 연결이 거절됐어요. 마이크를 껐어요. 채팅은 계속할 수 있어요.");
   }else lost();
 }
@@ -60,11 +60,13 @@ function mergeText(old,part){
 }
 window.receiveTicket=function(data){
   if(!active||socket)return;
-  if(!data?.token||!/^models\/[A-Za-z0-9._-]+$/.test(data.model)){stop(data?.error||"통화 서버에 연결하지 못했어요.");return;}
+  const relay=data?.transport==="vertex";
+  if(!data?.token||(relay ? typeof data.state!=="string" : !/^models\/[A-Za-z0-9._-]+$/.test(data.model))){stop(data?.error||"통화 서버에 연결하지 못했어요.");return;}
   const id=seq;
-  const ws=new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(data.token));
+  const url=relay ? "wss://"+location.host+"/voice/stream" : "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(data.token);
+  const ws=new WebSocket(url);
   socket=ws;
-  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:data.model,generationConfig:{responseModalities:["AUDIO"]}}}));
+  ws.onopen=()=>ws.send(JSON.stringify(relay ? {ticket:data.token,state:data.state} : {setup:{model:data.model,generationConfig:{responseModalities:["AUDIO"]}}}));
   ws.onmessage=event=>{
     chain=chain.then(async()=>{
       if(id!==seq||ws!==socket)return;

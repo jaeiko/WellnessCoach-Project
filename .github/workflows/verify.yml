@@ -76,6 +76,10 @@ jobs:
           adb shell wm size 720x1440
           adb shell wm density 320
           adb shell settings put secure show_ime_with_hard_keyboard 1
+          npx --yes --package firebase-tools@15.38.1 -- firebase emulators:start --only auth --project wellnesscoach-agentic-ai --config ../firebase/firebase.json > "$RUNNER_TEMP/onboarding-auth.log" 2>&1 &
+          auth_pid=$!
+          trap 'kill "$auth_pid" 2>/dev/null || true; adb emu kill || true' EXIT
+          curl --fail --silent --retry 50 --retry-all-errors --retry-delay 2 http://127.0.0.1:9191/emulator/v1/projects/wellnesscoach-agentic-ai/verificationCodes > /dev/null
           bash ./gradlew -PwellnessDemo=false -PwellnessApiUrl=https://wellness.invalid/ :app:assembleDebug :app:assembleDebugAndroidTest
           adb install -r app/build/outputs/apk/debug/app-debug.apk
           adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk

@@ -8,6 +8,36 @@ import org.junit.Test
 import org.junit.Assume.assumeFalse
 
 class SettingsNavigationTest {
+    companion object {
+        @JvmStatic @org.junit.BeforeClass fun prepareReturningPhoneAccount() {
+            if (BuildConfig.WELLNESS_DEMO) return
+            val app=com.google.firebase.FirebaseApp.getInstance()
+            val auth=com.google.firebase.auth.FirebaseAuth.getInstance(app)
+            auth.useEmulator("10.0.2.2",9191)
+            val host="http://10.0.2.2:9191"
+            val base=host+"/identitytoolkit.googleapis.com/v1/accounts:"
+            val number="+16505550173"
+            fun json(url:String,body:org.json.JSONObject?=null): org.json.JSONObject {
+                val connection=java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout=15000;connection.readTimeout=15000
+                try {
+                    if(body!=null){
+                        connection.requestMethod="POST";connection.doOutput=true
+                        connection.setRequestProperty("Content-Type","application/json")
+                        connection.outputStream.use{it.write(body.toString().toByteArray())}
+                    }
+                    return connection.inputStream.bufferedReader().use{org.json.JSONObject(it.readText())}
+                } finally {connection.disconnect()}
+            }
+            val verification=json(base+"sendVerificationCode?key=fixture",org.json.JSONObject().put("phoneNumber",number)).getString("sessionInfo")
+            val codes=json(host+"/emulator/v1/projects/"+app.options.projectId+"/verificationCodes").getJSONArray("verificationCodes")
+            val code=(0 until codes.length()).map(codes::getJSONObject).first{it.getString("sessionInfo")==verification}.getString("code")
+            val credential=com.google.firebase.auth.PhoneAuthProvider.getCredential(verification,code)
+            val user=com.google.android.gms.tasks.Tasks.await(auth.signInWithCredential(credential),20,java.util.concurrent.TimeUnit.SECONDS).user!!
+            val prefs=app.applicationContext.getSharedPreferences("wellness_privacy",0)
+            check(prefs.edit().putString("setup_uid",user.uid).commit())
+        }
+    }
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun chatOpensFirstAndMapActionStaysInTheConversation() {
         assumeFalse(BuildConfig.WELLNESS_DEMO)

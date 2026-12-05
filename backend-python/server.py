@@ -5,7 +5,7 @@ import json
 import logging
 from pathlib import Path
 from fastapi.responses import FileResponse
-from coach_media import VoiceRequest, MealRequest, clean_photo, describe_meal, provider_failure, voice_ticket
+from coach_media import VoiceRequest, MealRequest, clean_photo, describe_meal, provider_failure, uses_vertex, voice_ticket
 import os
 from typing import Any, Literal
 from appointments import Appointments
@@ -14,7 +14,7 @@ from reflections import Reflection, respond
 from survey import survey_day, survey_request
 from datetime import date
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket
 from pydantic import BaseModel, Field, field_validator
 from util import get_health_questionnaire
 
@@ -187,6 +187,14 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
             return await voice_ticket(req)
         except Exception as exc:
             raise media_unavailable("voice", exc) from None
+
+    @application.websocket("/voice/stream")
+    async def stream_voice(socket: WebSocket):
+        if selected_mode != "live" or not uses_vertex():
+            await socket.close(code=1008)
+            return
+        from vertex_voice import serve_voice
+        await serve_voice(socket)
 
     @application.post("/meals/analyze")
     async def analyze_meal(req: MealRequest, authorization: str | None = Header(default=None),
