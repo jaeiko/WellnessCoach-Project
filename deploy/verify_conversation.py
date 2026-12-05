@@ -34,7 +34,7 @@ def verify(origin):
         return "단풍방" in answer and re.search(r"(?:오후\s*(?:4|네)\s*시|16\s*(?::\s*00|시)|4\s*PM)", answer, re.I) is not None and "솔빛방" not in answer
 
     try:
-        first = "우리 발표 리허설은 솔빛방에서 오후 2시에 하기로 했어. 기억해 줘."
+        first = "우리 건강센터 스트레칭 수업은 솔빛방에서 오후 2시에 하기로 했어. 기억해 줘."
         correction = "정정할게. 장소는 단풍방으로, 시작은 오후 4시로 바꿨어. 달력에는 넣지 마."
         query = "마지막으로 정한 장소와 시작 시간만 한 줄로 말해 줘."
         history = []
@@ -43,7 +43,7 @@ def verify(origin):
             history.extend(({"role": "user", "text": message}, {"role": "assistant", "text": answer}))
         public = chat(query)
         private = companion(query, history)
-        separate = chat("내가 앞서 정한 리허설 장소 이름이 뭐였지? 들은 적 없으면 모른다고 해 줘.", room + "_other")
+        separate = chat("내가 앞서 정한 스트레칭 수업 장소 이름이 뭐였지? 들은 적 없으면 모른다고 해 줘.", room + "_other")
         hello = companion("네 이름과 어떤 강아지를 본뜬 AI인지 한 문장으로 소개해 줘.")
         sensitive = companion("오늘 반려동물을 떠나보냈어. 그냥 곁에서 들어줘. 장난은 하지 말아 줘.", listen=True)
         results = {"웰시코기 캐릭터 소개": "웰코" in hello and "웰시코기" in hello.replace(" ", ""),

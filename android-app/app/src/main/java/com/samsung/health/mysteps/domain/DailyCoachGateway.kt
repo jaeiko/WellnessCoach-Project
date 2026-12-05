@@ -15,6 +15,11 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
     val settings get() = store.settings
 
     val packet get() = store.packet
+    fun watchDaySteps(date: java.time.LocalDate): Long? {
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        return store.readings(now).firstOrNull { it.metric == com.samsung.health.wellness.link.WatchMetric.STEPS && it.localDay(zone) == date }?.value?.toLong()
+    }
     fun setChatHealth(enabled: Boolean) = store.chatHealth(enabled)
     fun respond(text: String, done: Boolean) = store.respond(text, done)
     fun remindLater() = store.remindLater()
@@ -47,7 +52,7 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
         check(identity.sharingAllowed && settings.value.receiving)
         val version = store.generation()
         val query = question.trim()
-        val instruction = identity.coachStyle + "\n앞선 대화의 대상과 가장 최근의 정정을 이어서 한국어로 답하세요. 기기에서 할 일과 공유를 처리하며, 직접 전송·결제·예약했다고 말하지 마세요. 건강을 묻지 않으면 수치나 설문을 언급하지 마세요. 수치만 물으면 수치·단위와 필요한 측정 시각만 답하고 추가 질문이나 조언을 생략하세요. 짧은 문장으로 말하고, 인사와 글머리 기호는 생략하세요."
+        val instruction = identity.coachStyle + "\n앞선 대화의 대상과 가장 최근의 정정을 이어서 한국어로 답하세요. 기기에서 선택한 건강 실천과 공유를 처리하며, 직접 전송·결제·예약했다고 말하지 마세요. 건강을 묻지 않으면 수치나 설문을 언급하지 마세요. 수치만 물으면 수치·단위와 필요한 측정 시각만 답하고 추가 질문이나 조언을 생략하세요. 짧은 문장으로 말하고, 인사와 글머리 기호는 생략하세요."
         val context = checkNotNull(chatContext(3980 - query.length - instruction.length))
         val answer = send(version, "$instruction\n$context\n질문: $query",
             history.takeLast(10), false)
@@ -55,9 +60,11 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
         return answer
     }
 
+    private fun alreadyPractisedToday() = identity.practice.value?.actedOn(java.time.LocalDate.now().toString()) == true
+
     suspend fun checkIn(): String? {
         val version = store.generation()
-        if (!identity.sharingAllowed || !store.eligible(System.currentTimeMillis())) return null
+        if (!identity.sharingAllowed || alreadyPractisedToday() || !store.eligible(System.currentTimeMillis())) return null
         val records = synced(background = true)
         val now = System.currentTimeMillis()
         if (!identity.sharingAllowed || version != store.generation()) return null
@@ -76,7 +83,7 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
             emptyList(), true)
         val suggestion = parseDecision(text) ?: return null
         val map = suggestion.map && CareSearch.requested(settings.value.goal)
-        return suggestion.text.takeIf { identity.sharingAllowed && store.publish(it, version, System.currentTimeMillis(), map) }
+        return suggestion.text.takeIf { identity.sharingAllowed && !alreadyPractisedToday() && store.publish(it, version, System.currentTimeMillis(), map) }
     }
 
     private fun contextText(watch: List<WatchReading>, synced: List<HealthReading>, now: Long, budget: Int = 3200, personal: String = store.personalContext(now)) = buildString {

@@ -45,7 +45,21 @@ class MainViewModel @Inject constructor(
     val dailySettings get() = dailyCoach.settings
     val packet get() = dailyCoach.packet
     suspend fun latestRecords() = dailyCoach.synced()
-    fun setChatHealth(enabled: Boolean) = dailyCoach.setChatHealth(enabled)
+    val practice get() = identity.practice
+    fun guide(id: String?) = identity.guides.find { it.id == id }
+    fun setChatHealth(enabled: Boolean) {
+        if (enabled != dailySettings.value.chatHealth) recordUseChanged()
+        dailyCoach.setChatHealth(enabled)
+    }
+    fun recordUseChanged() {
+        conversationGeneration++
+        inFlight?.cancel()
+        inFlight = null
+        _isSending.value = false
+        _failedMessage.value = null
+        retryAction = null
+        _chatMessages.update { if (it.lastOrNull()?.sender == Sender.USER) it.dropLast(1) else it }
+    }
     fun respondToSuggestion(done: Boolean) = dailyCoach.respond(dailySettings.value.suggestion, done)
     fun pauseToday() = dailyCoach.pauseToday()
     private var conversationGeneration = 0L
@@ -122,21 +136,54 @@ class MainViewModel @Inject constructor(
         _chatMessages.value = listOf(greeting)
     }
 
-    private fun localAnswer(question: String, reply: String, place: String? = null, shareText: String? = null, emergency: Boolean = false, taskReference: String? = null): Deferred<String?> {
+    private fun localAnswer(question: String, reply: String, place: String? = null, shareText: String? = null, emergency: Boolean = false, taskReference: String? = null, suggestions: List<String> = emptyList(), source: String? = null): Deferred<String?> {
         _chatMessages.update { it + ChatMessage(question.trim(), Sender.USER, onDevice = true) +
-            ChatMessage(reply, Sender.MODEL, nearbyCategory = place, shareText = shareText, onDevice = true, emergency = emergency, taskReference = taskReference) }
+            ChatMessage(reply, Sender.MODEL, nearbyCategory = place, shareText = shareText, onDevice = true, emergency = emergency, taskReference = taskReference, suggestions = suggestions, source = source) }
         identity.rememberChat(_chatMessages.value.drop(1))
         return CompletableDeferred(reply)
+    }
+
+    private fun measuredFact(message: String, steps: Boolean, attachDay: Boolean, attachDaily: Boolean): Deferred<String?> {
+        if (!attachDay && !attachDaily) return localAnswer(message, "기록 사용이 꺼져 있어요. 함께 볼 기록은 ‘기록 연결’에서 고를 수 있어요.")
+        val date = LocalDate.now().minusDays(recordDayOffset(message))
+        val generation = conversationGeneration
+        _isSending.value = true
+        return viewModelScope.async {
+            try {
+                val (stepData, sleep) = if (BuildConfig.WELLNESS_DEMO) recordsFor(date) else {
+                    val grants = healthHistory.access()
+                    val options = dailySettings.value
+                    val access = HistoryAccess(connectSteps = steps && grants.connectSteps && (attachDay || options.healthConnect),
+                        samsungSteps = steps && grants.samsungSteps && (attachDay || options.samsung),
+                        connectSleep = !steps && grants.connectSleep && (attachDay || options.healthConnect),
+                        samsungSleep = !steps && grants.samsungSleep && (attachDay || options.samsung))
+                    healthHistory.day(date, access).let { it.steps to it.sleep }
+                }
+                if (generation != conversationGeneration) return@async null
+                val count = stepData.count ?: if (steps && attachDaily) dailyCoach.watchDaySteps(date) else null
+                val minutes = sleep?.totalSleepMinutes
+                val answer = when {
+                    steps && count != null -> if ("숫자로만" in message) count.toString() else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.KOREA).format(count)}걸음이에요."
+                    !steps && minutes != null -> "${minutes / 60}시간 ${minutes % 60}분이에요."
+                    else -> "${date}에 확인된 ${if (steps) "걸음" else "수면"} 기록이 없어요."
+                }
+                localAnswer(message, answer).await()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { if (generation == conversationGeneration) localAnswer(message, "건강 기록을 읽지 못했어요. 기록 연결을 확인해 주세요.").await() else null }
+            finally { if (generation == conversationGeneration) _isSending.value = false }
+        }.also { inFlight = it }
     }
 
     fun sendMessage(message: String, attachRecords: Boolean = false, attachDaily: Boolean = false): Deferred<String?>? {
         if (_isSending.value || message.trim().length !in 1..4000) return null
         identity.commands.parse(message)?.let { command ->
+            if (command.action == "factSteps" || command.action == "factSleep")
+                return measuredFact(message, command.action == "factSteps", attachRecords, attachDaily)
             val lastAnswer = _chatMessages.value.drop(1).lastOrNull { it.sender == Sender.MODEL }
             val result = runCatching { identity.runCommand(command, lastAnswer?.let { it.shareText ?: it.text }, lastAnswer?.taskReference) }
-                .getOrElse { return localAnswer(message, "기기에 남긴 할 일을 읽거나 저장하지 못했어요. 다시 시도해 주세요.") }
-            return localAnswer(message, result.text, shareText = result.shareText, emergency = result.emergency,
-                taskReference = result.taskReference)
+                .getOrElse { return localAnswer(message, "기기에 남긴 건강 실천을 읽거나 저장하지 못했어요. 다시 시도해 주세요.") }
+            return localAnswer(message, result.text, place = result.map, shareText = result.shareText, emergency = result.emergency,
+                taskReference = result.taskReference, suggestions = result.suggestions, source = result.source)
         }
         val place = CareSearch.categoryFor(message).takeIf { CareSearch.requested(message) }
         if (place != null && !CareSearch.includesHealthQuestion(message))
@@ -165,22 +212,22 @@ class MainViewModel @Inject constructor(
         val selected = _selectedDate.value
         val today = LocalDate.now()
         val date = when {
-            "그저께" in message || "그제" in message -> today.minusDays(2)
-            "어제" in message -> today.minusDays(1)
+            recordDayOffset(message) > 0 -> today.minusDays(recordDayOffset(message))
             "오늘" in message || "지금" in message -> today
             attachDaily && !attachRecords -> today
             else -> selected
         }
         val freshDaily = attachDaily && date == today && dailySettings.value.receiving
+        val shareRecords = attachRecords || attachDaily
         val prior = _chatMessages.value.drop(1).zipWithNext()
-            .filter { (user, answer) -> user.sender == Sender.USER && answer.sender == Sender.MODEL && !user.onDevice && !answer.onDevice }
+            .filter { (user, answer) -> user.sender == Sender.USER && answer.sender == Sender.MODEL && !user.onDevice && !answer.onDevice && (shareRecords || user.withRecords == false) }
             .takeLast(5).flatMap { (user, answer) -> listOf(user, answer) }
         val privateTurn = !BuildConfig.WELLNESS_DEMO && !needsCoachTool(message)
         val history = prior.takeLast(10).map {
             mapOf("role" to (if (it.sender == Sender.USER) "user" else "assistant"), "text" to it.text.take(4000))
         }
         if (freshDaily && privateTurn) {
-            _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
+            _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER, withRecords = shareRecords) }
             return submit(message, place) { ChatResponse(dailyCoach.ask(message, history)) }
         }
         val wantsRecords = attachRecords || (attachDaily && date != today)
@@ -203,10 +250,10 @@ class MainViewModel @Inject constructor(
                 val turn = conversationRequest(user, message.trim(), identity.coachStyle, history, payload)
                 ChatResponse(chatApiService.dailyCoach(turn, token).text)
             } else {
-                chatApiService.sendMessage(ChatRequest(user, identity.chatSession(), message.trim(), payload, date.toString()), token)
+                chatApiService.sendMessage(ChatRequest(user, identity.chatSession() + (if (shareRecords) "_with_records" else "_without_records"), message.trim(), payload, date.toString()), token)
             }
         }
-        _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER) }
+        _chatMessages.update { it + ChatMessage(text = message.trim(), sender = Sender.USER, withRecords = shareRecords) }
         return submit(message, place, request = request)
     }
 

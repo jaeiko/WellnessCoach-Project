@@ -1,0 +1,46 @@
+[
+  {
+    "id": "sleep",
+    "name": "잠들기 전 화면 끄기",
+    "lighter": "휴대폰 한 번 뒤집어 놓기",
+    "aliases": [
+      "화면 끄기",
+      "잠들기 전 휴대폰 내려놓기"
+    ],
+    "why": "잠들기 전 전자기기 사용을 줄이는 건 수면 습관을 다듬는 방법 중 하나예요. 교대근무라면 실제로 잘 준비를 하는 시간에 맞춰 보세요.",
+    "publisher": "미국 질병통제예방센터(CDC)",
+    "url": "https://www.cdc.gov/sleep/about/index.html",
+    "reviewed": "2026-12-05",
+    "reviewBy": "2027-06-05"
+  },
+  {
+    "id": "eyes",
+    "name": "눈 쉬기",
+    "lighter": "잠시 먼 곳 보기",
+    "aliases": [
+      "화면에서 눈 떼기",
+      "눈 잠깐 쉬기",
+      "눈 휴식"
+    ],
+    "why": "화면을 오래 볼 때는 잠깐 먼 곳으로 시선을 돌려 눈을 쉬게 할 수 있어요. 눈 통증이나 시야 변화가 이어지면 진료를 받아 보세요.",
+    "publisher": "미국검안협회(AOA)",
+    "url": "https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome",
+    "reviewed": "2026-12-05",
+    "reviewBy": "2027-06-05"
+  },
+  {
+    "id": "move",
+    "name": "가벼운 산책",
+    "lighter": "편한 만큼 잠깐 움직이기",
+    "aliases": [
+      "점심 뒤 5분 걷기",
+      "산책",
+      "짧게 걷기"
+    ],
+    "why": "WHO는 몸 상태에 맞는 가벼운 활동도 활동량에 포함한다고 설명해요. 걷기가 불편하다면 할 수 있는 움직임을 고를 수 있어요.",
+    "publisher": "세계보건기구(WHO)",
+    "url": "https://www.who.int/news-room/fact-sheets/detail/physical-activity",
+    "reviewed": "2026-12-05",
+    "reviewBy": "2027-06-05"
+  }
+]

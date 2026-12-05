@@ -2,7 +2,7 @@
 
 let phoneThread = [], phoneHome = false, phoneBusy = false, callEpoch = 0, inCall = false, latestHealth = null;
 let healthRequest = 0, pendingChat = null, threadEpoch = 0, phoneThinking = false;
-let deviceRules = [], deviceTasks = [], coachStyle = "";
+let deviceRules = [], legacyTasks = [], practiceLog = [], guideCards = [], coachStyle = "";
 window.clearPhoneThread = function (nextSession) {
   ++threadEpoch;
   phoneThinking = false;
@@ -28,6 +28,10 @@ el("chatInput").onfocus = () => document.body.classList.add("chat-typing");
 el("chatInput").onblur = () => document.body.classList.remove("chat-typing");
 
 function renderPhoneChat() {
+  const recent = practiceLog.at(-1), today = iso(new Date());
+  const due = !phoneBusy && !inCall && recent?.status === "active" && recent.started < today && recent.snoozed !== today;
+  el("practiceCheckin").hidden = !due;
+  if (due) el("practiceCheckinTitle").textContent = recent.started + "에 고른 ‘" + recent.title + "’, 어땠어요?";
   const box = el("chatHistory");
   box.replaceChildren();
   el("chatThinking").hidden = !phoneThinking;
@@ -43,6 +47,24 @@ function renderPhoneChat() {
       label.append(avatar, document.createTextNode("웰코"));
       line.prepend(label);
     }
+    const guide = guideCards.find(g => g.id === turn.source);
+    if (guide) {
+      const source = document.createElement("button");
+      source.textContent = guide.publisher + " 원문";
+      source.onclick = () => native("open", {url:guide.url}).catch(e => status(e.message));
+      line.append(source);
+    }
+    if (turn === phoneThread.at(-1) && turn.suggestions?.length && !phoneBusy && !inCall) {
+      const options = document.createElement("div");
+      options.className = "practice-options";
+      for (const choice of turn.suggestions) {
+        const pick = document.createElement("button");
+        pick.textContent = practiceLabel(choice);
+        pick.onclick = () => phoneSend(choice).catch(e => status(e.message));
+        options.append(pick);
+      }
+      line.append(options);
+    }
     if (turn.emergency) {
       const dial = document.createElement("button");
       dial.textContent = "한국 119 전화 열기";
@@ -57,7 +79,7 @@ function renderPhoneChat() {
     }
     if (turn.map) {
       const button = document.createElement("button");
-      button.textContent = "주변 병원 지도";
+      button.textContent = ["헬스장","보건소","건강센터"].includes(turn.map) ? "주변 "+turn.map+" 지도" : "주변 병원 지도";
       button.onclick = () => native("open", {url: "https://www.google.com/maps/search/?api=1&query=" +
         encodeURIComponent("내 근처 " + turn.map)}).catch(e => status(e.message));
       line.append(button);
@@ -79,7 +101,11 @@ async function refreshPhoneHealth() {
   }
   const row = await native("chatToday");
   if (id !== healthRequest || !el("chatHealthUse").checked) return null;
-  latestHealth = row;
+  latestHealth = row?.date === iso(new Date()) ? row : null;
+  if (!latestHealth) {
+    el("chatHealthStatus").textContent = el("chatHealthPreview").textContent = "오늘 확인된 기록이 없어요.";
+    return null;
+  }
   el("chatHealthStatus").textContent = metrics(row);
   el("chatHealthCard").querySelector("strong").textContent = "연결한 건강 기록";
   el("chatHealthPreview").textContent = metrics(row);
@@ -88,7 +114,7 @@ async function refreshPhoneHealth() {
 
 function mapIntent(text) {
   if (/말고|싫|찾지|보여주지|원하지|필요\s?없/.test(text) || !/근처|주변|가까운|지도|찾아|어디/.test(text)) return null;
-  return text.match(/가정의학과|정형외과|이비인후과|산부인과|피부과|정신건강의학과|소아청소년과|내과|치과|안과|병원/)?.[0] || null;
+  return text.match(/가정의학과|정형외과|이비인후과|산부인과|피부과|정신건강의학과|소아청소년과|내과|치과|안과|병원|보건소|건강센터|헬스장/)?.[0] || null;
 }
 
 async function phoneSend(text) {
@@ -109,29 +135,46 @@ async function phoneSend(text) {
   }
   phoneBusy = true;
   phoneThinking = !local;
-  const history = phoneThread.filter(t => !t.onDevice).slice(-10).map(t => ({role: t.role, text: t.text.slice(0,4000)}));
-  const userTurn = {role: "user", text, onDevice: Boolean(local)};
+  const allowRecords = el("chatHealthUse").checked;
+  const eligibleHistory = hasReading => phoneThread.filter(t => t !== userTurn && !t.onDevice && (hasReading && el("chatHealthUse").checked && allowRecords || t.withRecords === false)).slice(-10).map(t => ({role:t.role,text:t.text.slice(0,4000)}));
+  const userTurn = {role: "user", text, onDevice: Boolean(local), withRecords: allowRecords};
   phoneThread.push(userTurn);
   el("chatInput").value = "";
   renderPhoneChat();
   try {
-    let answer, shareText = null, emergency = false, taskReference = null;
-    if (command) {
+    let answer, shareText = null, emergency = false, taskReference = null, place = map, suggestions = [], source = null;
+    if (command?.action === "factSteps" || command?.action === "factSleep") {
+      const date = new Date();
+      date.setDate(date.getDate() - recordDayOffset(text));
+      const day = iso(date), requestVersion = healthRequest;
+      const steps = command.action === "factSteps";
+      const row = allowRecords ? await native("chatToday", {date:day}) : null;
+      if (epoch !== threadEpoch) return null;
+      const attached = allowRecords && el("chatHealthUse").checked && requestVersion === healthRequest;
+      if (!attached) answer = "기록 사용이 꺼져 있어요. 함께 볼 기록은 ‘기록 연결’에서 고를 수 있어요.";
+      else {
+        const n = row?.date === day ? row[steps ? "steps" : "sleep"] : null;
+        answer = !Number.isInteger(n) || n < 0 ? day + "에 확인된 " + (steps ? "걸음" : "수면") + " 기록이 없어요." :
+          steps ? (/숫자로만/.test(text) ? String(n) : n.toLocaleString("ko-KR")+"걸음이에요.") : Math.floor(n/60)+"시간 "+n%60+"분이에요.";
+      }
+    } else if (command) {
       const last = phoneThread.findLast(t => t.role === "assistant");
-      const result = deviceReply(command, deviceTasks, last?.shareText || last?.text, last?.taskReference);
-      if (result.tasks !== deviceTasks) {
-        await native("tasks", {items: result.tasks});
-        deviceTasks = result.tasks;
+      const result = deviceReply(command, practiceLog, legacyTasks, last?.shareText || last?.text, last?.taskReference, guideCards, iso(new Date()));
+      if (result.log !== practiceLog) {
+        await native("practiceLog", {items:result.log});
+        practiceLog = result.log;
       }
       answer = result.text;
-      shareText = result.shareText;
+      shareText = result.shareText || null;
       emergency = Boolean(result.emergency);
       taskReference = result.taskReference || null;
+      place = result.map || null;
+      suggestions = result.suggestions || [];
+      source = result.source || null;
     } else if (local) answer = "지도에서 가까운 " + map + " 위치와 가는 길을 확인하세요.";
     else {
       const date = new Date();
-      if (/그저께|그제/.test(text)) date.setDate(date.getDate() - 2);
-      else if (/어제/.test(text)) date.setDate(date.getDate() - 1);
+      date.setDate(date.getDate() - recordDayOffset(text));
       const day = iso(date), useHealth = el("chatHealthUse").checked, atHealthRequest = healthRequest;
       const reading = !useHealth ? null : day === iso(new Date()) ? refreshPhoneHealth() : native("chatToday", {date: day});
       let row = await Promise.resolve(reading).catch(() => {
@@ -139,18 +182,19 @@ async function phoneSend(text) {
         return null;
       });
       if (epoch !== threadEpoch || !el("consent").checked) return null;
-      if (!el("chatHealthUse").checked || (day !== iso(new Date()) && atHealthRequest !== healthRequest)) row = null;
+      if (!el("chatHealthUse").checked || row?.date !== day || (day !== iso(new Date()) && atHealthRequest !== healthRequest)) row = null;
+      const history = eligibleHistory(Boolean(row));
       const health = {};
       if (row?.steps != null) health.exercise_data = [{stats: {total_steps: row.steps}}];
       if (row?.sleep != null) health.sleep_data = {duration_minutes: row.sleep};
       if (row) health.date = row.date;
-      const tool = /설문|뉴스|날씨|유튜브|참고\s?자료/.test(text) ||
+      const tool = /설문/.test(text) || (/뉴스|날씨|유튜브|참고\s?자료/.test(text) && /건강|수면|운동|산책|미세먼지|식사|마음|영양|휴식/.test(text)) ||
         /^(?:(?:오늘|어제|내|건강|하루|활동|기록|데이터|전체|좀)(?:의|을|를)?\s*)*분석(?:\s*해\s*(?:줘요?|주세요|줄래요?)?)?[.!? ]*$/.test(text);
       if (demo || tool) {
-        const result = await api("chat", {message: text, sessionId: session, observationDate: day, healthData: row ? health : null});
+        const result = await api("chat", {message: text, sessionId: session + (row ? "_with_records" : "_without_records"), observationDate: day, healthData: row ? health : null});
         answer = coachText(result.chatResponse);
       } else {
-        const context = coachStyle + "\n지금 묻는 일부터 답해요. 정정한 내용은 앞선 말보다 우선해요. 건강을 묻지 않으면 측정값이나 설문을 언급하지 않아요.\n" +
+        const context = coachStyle + (row ? "" : "\n이 날짜에 새로 확인한 기기 측정값은 없어요. 과거 수치를 현재 값으로 말하지 않아요.") + "\n지금 묻는 일부터 답해요. 정정한 내용은 앞선 말보다 우선해요. 건강을 묻지 않으면 측정값이나 설문을 언급하지 않아요.\n" +
           (row ? "사용자가 이번 대화에 연결한 기록: " + JSON.stringify(health) + "\n" : "");
         const prompt = context + "질문: " + text;
         const payload = {kind: /들어\s*(?:줘|주세요)/.test(text) ? "listen" : "reflect",
@@ -162,8 +206,8 @@ async function phoneSend(text) {
       if (!el("consent").checked) return null;
     }
     if (epoch !== threadEpoch) return null;
-    phoneThread.push({role: "assistant", text: answer, map: command ? null : map, shareText, emergency, onDevice: Boolean(local),
-      taskReference});
+    phoneThread.push({role: "assistant", text: answer, map: place, shareText, emergency, onDevice: Boolean(local), withRecords: allowRecords,
+      taskReference, suggestions, source});
     phoneThread = phoneThread.slice(-40);
     if (el("consent").checked) {
       try { await native("saveChat", {items: phoneThread, session}); }
@@ -230,7 +274,9 @@ window.setupPhoneChat = function (data) {
     const [action, pattern] = row.split("\t");
     return {action, pattern: new RegExp("^(?:" + pattern + ")$")};
   });
-  deviceTasks = data.tasks || [];
+  legacyTasks = data.tasks || [];
+  practiceLog = data.practiceLog || [];
+  guideCards = data.guideCards || [];
   coachStyle = data.coachStyle || "";
   fitPhoneChat();
   phoneThread = (data.chatThread || []).filter(t => typeof t.text === "string" && ["user","assistant"].includes(t.role));
@@ -256,7 +302,11 @@ el("chatInput").onkeydown = (event) => {
 };
 on("chatSend", () => phoneSend(el("chatInput").value));
 on("interruptCall", () => { el("interruptCall").hidden = true; return native("silence"); });
-on("chatTasks", () => phoneSend("할 일 보여줘"));
+on("practiceDone", () => phoneSend("오늘 실천을 마쳤어"));
+on("practiceHeld", () => phoneSend("오늘 실천은 건너뛸게"));
+on("practiceLater", () => phoneSend("실천 확인은 오늘은 묻지 마"));
+document.addEventListener("visibilitychange", () => { if (!document.hidden && phoneHome) renderPhoneChat(); });
+on("chatTasks", () => phoneSend("내 건강 실천 보여줘"));
 on("chatSleep", () => phoneSend("잠을 설쳤는데 오늘은 어떻게 쉴까?"));
 on("chatNearby", () => phoneSend("근처 병원을 찾아줘"));
 on("chatHealthCard", () => { document.body.classList.add("chat-options-open"); return refreshPhoneHealth(); });

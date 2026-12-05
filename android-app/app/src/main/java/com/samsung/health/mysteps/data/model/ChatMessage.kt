@@ -14,5 +14,8 @@ data class ChatMessage(
     val shareText: String? = null,
     val onDevice: Boolean = false,
     val emergency: Boolean = false,
-    val taskReference: String? = null
+    val taskReference: String? = null,
+    val withRecords: Boolean? = null,
+    val suggestions: List<String>? = null,
+    val source: String? = null
 )

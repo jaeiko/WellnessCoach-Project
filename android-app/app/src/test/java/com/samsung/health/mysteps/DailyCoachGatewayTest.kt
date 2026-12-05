@@ -32,10 +32,18 @@ class DailyCoachGatewayTest {
         every { store.claim(any(), any()) } answers { firstArg<List<CoachEvent>>().firstOrNull() }
         every { store.publish(any(), 8L, any(), any()) } returns true
         every { identity.coachStyle } returns "웰시코기 웰코"
+        every { identity.practice } returns MutableStateFlow(null)
         every { identity.sharingAllowed } returns true
         coEvery { identity.credentials() } returns ("test_user" to token)
         coEvery { samsung.latest(any()) } returns listOf(HealthReading("심박 기록", 103.0, "bpm", now - 2 * DailyCoaching.HOUR))
         coEvery { connect.latest(any(), any()) } returns emptyList()
+    }
+
+    @Test fun explicitPracticeTodayKeepsBackgroundCoachingQuiet() = runTest {
+        every { identity.practice } returns MutableStateFlow(PracticeEntry("eyes", "눈 쉬기", java.time.LocalDate.now().toString()))
+        assertNull(gateway.checkIn())
+        coVerify(exactly = 0) { api.dailyCoach(any(), any()) }
+        verify(exactly = 0) { store.claim(any(), any()) }
     }
 
     @Test fun sendsConsentedContextWithUnitsSourceTimeAndUserGoal() = runTest {

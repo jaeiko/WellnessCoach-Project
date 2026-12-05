@@ -24,14 +24,25 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
         ChatCommands(context.assets.open("chat-commands.tsv").bufferedReader().use { it.readText() })
     }
 
+    val guides: List<HealthGuide> by lazy {
+        context.assets.open("health-guides.json").bufferedReader().use {
+            Gson().fromJson(it, Array<HealthGuide>::class.java).toList()
+        }
+    }
+
+    private fun readPracticeLog(): List<PracticeEntry> =
+        Gson().fromJson(preferences.getString("health_practice_v1", "[]"), Array<PracticeEntry>::class.java).orEmpty().toList()
+    private val _practice = kotlinx.coroutines.flow.MutableStateFlow(readPracticeLog().lastOrNull())
+    val practice: kotlinx.coroutines.flow.StateFlow<PracticeEntry?> get() = _practice
+
     @Synchronized
     fun runCommand(command: DeviceCommand, lastAnswer: String?, lastTask: String?): DeviceReply {
-        if (command.action !in setOf("add", "one", "done", "tasks")) return deviceReply(command, emptyList(), lastAnswer)
-        val raw = preferences.getString("device_tasks", "[]")
-        val tasks = Gson().fromJson(raw, Array<String>::class.java).toList()
-        val result = deviceReply(command, tasks, lastAnswer, lastTask)
-        if (result.tasks != tasks && !preferences.edit().putString("device_tasks", Gson().toJson(result.tasks)).commit())
-            error("할 일을 저장하지 못했어요. 다시 시도해 주세요.")
+        val log = readPracticeLog()
+        val legacy = if (command.action == "legacy") Gson().fromJson(preferences.getString("device_tasks", "[]"), Array<String>::class.java).orEmpty().toList() else emptyList()
+        val result = deviceReply(command, log, legacy, lastAnswer, lastTask, guides, java.time.LocalDate.now().toString())
+        if (result.log != log && !preferences.edit().putString("health_practice_v1", Gson().toJson(result.log)).commit())
+            error("건강 실천을 저장하지 못했어요.")
+        _practice.value = result.log.lastOrNull()
         return result
     }
 
@@ -101,5 +112,6 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
             auth.signOut()
         }
         check(preferences.edit().clear().commit())
+        _practice.value = null
     }
 }

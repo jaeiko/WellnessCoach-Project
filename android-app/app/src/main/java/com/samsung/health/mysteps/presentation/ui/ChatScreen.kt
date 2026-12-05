@@ -1,5 +1,7 @@
 package com.samsung.health.mysteps.presentation.ui
 
+import androidx.compose.ui.platform.LocalDensity
+
 import android.Manifest
 import android.content.Intent
 import android.widget.Toast
@@ -83,8 +85,8 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
         }
     }
     LaunchedEffect(lifecycle, guide.watch) {
-        if (guide.watch) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) { now = System.currentTimeMillis(); delay(10_000) }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) { now = System.currentTimeMillis(); delay(if (guide.watch) 10_000 else 60_000) }
         }
     }
     fun hangUp() { call?.cancel(); audio.stop() }
@@ -127,6 +129,9 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
         if (viewModel.sendMessage(text.trim(), attachDay, live) != null) { input = ""; notice = "" }
     }
 
+    val practice by viewModel.practice.collectAsStateWithLifecycle()
+    val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+    val due = practice?.takeIf { it.dueOn(today) }
     val activeSuggestion = guide.suggestion.takeIf { guide.automatic && sharing && it.isNotBlank() }
     val thread = remember(messages, activeSuggestion, guide.suggestedAt) {
         val conversation = messages.drop(1).toMutableList()
@@ -173,22 +178,21 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (thread.isEmpty()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = if (maxHeight > 320.dp) 28.dp else 8.dp),
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = if (maxHeight > 320.dp) 16.dp else 8.dp),
                     verticalArrangement = Arrangement.Top) {
                     item {
-                        Spacer(Modifier.height((maxHeight * 0.12f).coerceIn(4.dp, 66.dp)))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Image(painterResource(R.drawable.corgi), "웰시코기 웰코", Modifier.size(80.dp, 58.dp))
-                            Text("오늘은 어때요?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                            Text("오늘 몸은 어때요?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(12.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SuggestionChip(onClick = { send("잠을 설쳤는데 오늘은 어떻게 쉴까?") }, label = { Text("잠을 설쳤어") })
-                            SuggestionChip(onClick = { send("할 일 보여줘") }, label = { Text("내 할 일") })
+                            SuggestionChip(onClick = { send("내 건강 실천 보여줘") }, label = { Text("건강 실천") })
                             SuggestionChip(onClick = { send("근처 병원을 찾아줘") }, label = { Text("주변 병원 찾기") })
                         }
                         if (!demo && maxHeight > 280.dp) {
-                            Spacer(Modifier.height(22.dp))
+                            Spacer(Modifier.height(12.dp))
                             HorizontalDivider(color = colors.outlineVariant)
                             val snapshot = buildList {
                                 state.steps.count?.let { add("${java.text.NumberFormat.getInstance(java.util.Locale.KOREA).format(it)}걸음") }
@@ -215,7 +219,14 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
                 if (sending) item(key = "thinking") { ThinkingCorgi() }
                 items(thread.asReversed()) { message ->
                     val proposed = activeSuggestion != null && message.timestamp == guide.suggestedAt && message.text == activeSuggestion
-                    MessageBubble(message, proposed)
+                    MessageBubble(message, proposed, viewModel.guide(message.source))
+                    if (message === newest && !sending && phase == null && !message.suggestions.isNullOrEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            message.suggestions.forEach { choice ->
+                                SuggestionChip(onClick = { send(choice) }, label = { Text(choice.removePrefix("건강 실천에 ").removeSuffix(" 추가해줘")) })
+                            }
+                        }
+                    }
                     if (proposed) {
                         if (guide.careMap) TextButton(onClick = { NearbyCare.open(context, CareSearch.categoryFor(guide.goal)) }) { Text("주변 병원 지도") }
                         if (guide.outcome.isBlank()) FlowRow {
@@ -224,6 +235,16 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
                             TextButton(onClick = { send("30분 뒤에 다시 알려줘") }, enabled = phase == null && !sending) { Text("30분 뒤 알림") }
                         } else Text("내 응답: ${guide.outcome}", style = MaterialTheme.typography.labelMedium)
                     }
+                }
+            }
+        }
+        if (due != null && phase == null && !sending && input.isEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text("${due.started}에 고른 ‘${due.title}’, 어땠어요?", style = MaterialTheme.typography.labelLarge)
+                FlowRow {
+                    TextButton(onClick = { send("오늘 실천을 마쳤어") }) { Text("해봤어요") }
+                    TextButton(onClick = { send("오늘 실천은 건너뛸게") }) { Text("건너뛰었어요") }
+                    TextButton(onClick = { send("실천 확인은 오늘은 묻지 마") }) { Text("오늘은 묻지 마") }
                 }
             }
         }
@@ -258,7 +279,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
                 if (guide.automatic) TextButton(onClick = { viewModel.pauseToday(); sheet = false; notice = "오늘은 먼저 제안하지 않을게요." }) { Text("오늘은 먼저 제안받지 않기") }
             }
             if (!live) Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = attachDay, onCheckedChange = { attachDay = it })
+                Checkbox(checked = attachDay, onCheckedChange = { viewModel.recordUseChanged(); attachDay = it })
                 Text("${day.monthValue}월 ${day.dayOfMonth}일 걸음과 수면 첨부")
             }
             if (!demo) {
@@ -272,7 +293,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage, proposed: Boolean) {
+private fun MessageBubble(message: ChatMessage, proposed: Boolean, guide: com.samsung.health.mysteps.domain.HealthGuide?) {
     val context = LocalContext.current
     val user = message.sender == Sender.USER
     val colors = MaterialTheme.colorScheme
@@ -289,6 +310,10 @@ private fun MessageBubble(message: ChatMessage, proposed: Boolean) {
                 style = MaterialTheme.typography.bodyLarge)
         }
         }
+        if (guide != null) TextButton(onClick = {
+            try { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(guide.url))) }
+            catch (_: android.content.ActivityNotFoundException) { Toast.makeText(context, "원문을 열 수 없어요.", Toast.LENGTH_SHORT).show() }
+        }) { Text(guide.publisher + " 원문") }
         if (message.emergency) OutlinedButton(onClick = {
             try { context.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:119"))) }
             catch (_: android.content.ActivityNotFoundException) { Toast.makeText(context, "휴대폰의 전화 앱에서 119를 눌러 주세요.", Toast.LENGTH_LONG).show() }
@@ -301,7 +326,7 @@ private fun MessageBubble(message: ChatMessage, proposed: Boolean) {
             }) { Text("공유할 앱 선택") }
         }
         message.nearbyCategory?.let { category ->
-            OutlinedButton(onClick = { NearbyCare.open(context, category) }) { Text("주변 병원 지도") }
+            OutlinedButton(onClick = { NearbyCare.open(context, category) }) { Text(if (category in listOf("헬스장", "보건소", "건강센터")) "주변 ${category} 지도" else "주변 병원 지도") }
         }
     }
 }

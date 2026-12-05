@@ -205,7 +205,7 @@ body.chat-open { display: flex; flex-direction: column; height: var(--chat-heigh
 #callBar { display: flex; align-items: center; justify-content: space-between; padding-inline: 1rem; }
 #callState { color: var(--accent); font-weight: 600; }
 #callState:not(:empty) { padding: .5rem 0; }
-#chatWelcome { margin: 0 0 auto; padding: clamp(1rem, 10vh, 5rem) 1.4rem 1rem; overflow-y: auto; }
+#chatWelcome { margin: 0 0 auto; padding: clamp(.6rem, 3vh, 1.5rem) 1.1rem .7rem; overflow-y: auto; }
 #chatWelcome h1 { font-size: clamp(1.6rem, 6vw, 2.1rem); letter-spacing: -.05em; margin: 0 0 .7rem; }
 .chat-prompts { display: flex; flex-wrap: wrap; gap: .45rem; }
 .chat-prompts button { background: transparent; border-radius: 13px; font-size: .9rem; }
@@ -230,7 +230,7 @@ body.chat-open { display: flex; flex-direction: column; height: var(--chat-heigh
 .chat-open.chat-typing nav { display: none; }
 
 #chatHealthCard { display: flex; flex-direction: column; gap: .15rem; align-items: flex-start; color: var(--text);
-  margin-top: 1.25rem; width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .9rem 0; background: transparent; }
+  margin-top: .75rem; width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .9rem 0; background: transparent; }
 #chatHealthPreview { font-size: .85rem; color: var(--muted); }
 @media (max-height: 440px) { .chat-typing #chatHealthCard { display: none; } }
 
@@ -248,3 +248,10 @@ body.chat-open { display: flex; flex-direction: column; height: var(--chat-heigh
 @keyframes corgi-think { 0%, 100% { transform: rotate(0); } 25% { transform: translateY(-2px) rotate(9deg); } 75% { transform: translateY(-2px) rotate(-9deg); } }
 @keyframes corgi-dot { 0%, 55%, 100% { transform: translateY(0); opacity: .55; } 25% { transform: translateY(-3px); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #chatThinking img, .thought-dots i { animation: none; } }
+
+.practice-options { display:flex; flex-wrap:wrap; gap:.25rem .45rem; margin-top:.45rem; }
+.practice-options button { min-height:44px; margin:0; padding:.3rem .7rem; }
+
+#practiceCheckin { flex:none; border-top:1px solid var(--line); padding:.4rem 1rem; font-size:.88rem; }
+#practiceCheckin .practice-options { margin:0; }
+.chat-typing #practiceCheckin { display:none; }

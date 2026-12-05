@@ -3,8 +3,18 @@ package com.samsung.health.mysteps.domain
 import com.google.gson.Gson
 import com.samsung.health.mysteps.data.api.DailyRequest
 
+private val excludedDay = Regex("""(?:그저께|그제|어제|오늘)(?:의)?\s*(?:값|기록|수치|데이터)?(?:은|는|을|를)?\s*(?:쓰지\s*마|말고|빼고|제외|보지\s*마)""")
+fun recordDayOffset(text: String): Long {
+    val focus = text.replace(excludedDay, "")
+    return when {
+        "그저께" in focus || "그제" in focus -> 2
+        "어제" in focus -> 1
+        else -> 0
+    }
+}
+
 /** Only these requests need the persistent survey or a server-side lookup tool. */
-fun needsCoachTool(message: String) = listOf("설문", "뉴스", "날씨", "유튜브", "참고 자료", "참고자료").any { it in message } ||
+fun needsCoachTool(message: String) = "설문" in message || (listOf("뉴스", "날씨", "유튜브", "참고 자료", "참고자료").any { it in message } && listOf("건강","수면","운동","산책","미세먼지","식사","마음","영양","휴식").any { it in message }) ||
     Regex("""(?:(?:오늘|어제|내|건강|하루|활동|기록|데이터|전체|좀)(?:의|을|를)?\s*)*분석(?:\s*해\s*(?:줘요?|주세요|줄래요?)?)?[.!? ]*""").matches(withoutCallName(message))
 
 fun conversationRequest(uid: String, question: String, style: String, history: List<Map<String,String>>,

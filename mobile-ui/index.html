@@ -34,9 +34,14 @@
           <span>웰코가 생각 중이에요</span><span class="thought-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         <div id="chatWelcome">
-          <div class="corgi-intro"><img src="corgi.webp" width="80" height="58" alt="웰시코기 웰코"><h1>오늘은 어때요?</h1></div>
-          <div class="chat-prompts"><button id="chatSleep">잠을 설쳤어</button><button id="chatTasks">내 할 일</button><button id="chatNearby">주변 병원 찾기</button></div>
+          <div class="corgi-intro"><img src="corgi.webp" width="80" height="58" alt="웰시코기 웰코"><h1>오늘 몸은 어때요?</h1></div>
+          <div class="chat-prompts"><button id="chatSleep">잠을 설쳤어</button><button id="chatTasks">건강 실천</button><button id="chatNearby">주변 병원 찾기</button></div>
           <button id="chatHealthCard"><strong>연결한 건강 기록</strong><span id="chatHealthPreview">오늘의 걸음과 수면을 함께 볼 수 있어요.</span></button>
+        </div>
+        <div id="practiceCheckin" hidden>
+          <strong id="practiceCheckinTitle"></strong><div class="practice-options">
+            <button id="practiceDone">해봤어요</button><button id="practiceHeld">건너뛰었어요</button><button id="practiceLater">오늘은 묻지 마</button>
+          </div>
         </div>
         <div id="chatComposer"><input id="chatInput" aria-label="코치에게 메시지" maxlength="4000" placeholder="코치에게 메시지" /><button id="chatSend" class="primary" aria-label="메시지 전송">보내기</button></div>
       </section>

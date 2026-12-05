@@ -4,7 +4,7 @@ import java.net.URLEncoder
 
 /** Only the explicitly selected specialty and area are sent to the map provider. */
 object CareSearch {
-    val categories = listOf("병원", "내과", "가정의학과", "정형외과", "이비인후과", "안과", "피부과", "소아청소년과", "산부인과", "치과", "정신건강의학과")
+    val categories = listOf("병원", "내과", "가정의학과", "정형외과", "이비인후과", "안과", "피부과", "소아청소년과", "산부인과", "치과", "정신건강의학과", "보건소", "건강센터", "헬스장")
     fun categoryFor(text: String) = categories.drop(1).firstOrNull { it in text } ?: "병원"
     fun requested(text: String): Boolean {
         if (listOf("말고", "싫", "찾지", "보여주지", "원하지", "필요 없", "필요없").any { it in text }) return false

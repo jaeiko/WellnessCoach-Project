@@ -121,7 +121,9 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             }
             let commandRules = try String(contentsOf: rulesURL, encoding: .utf8)
             let style = try String(contentsOf: rulesURL.deletingLastPathComponent().appendingPathComponent("coach-voice.txt"), encoding: .utf8)
-            return ["coachStyle": style.trimmingCharacters(in: .whitespacesAndNewlines), "commandRules": commandRules, "tasks": store["tasks"] ?? [], "date":fmt.string(from:Date()),"chatSession":store["chatSession"] ?? "","consent":sharingAllowed,"demo":demo,
+            let guideData = try Data(contentsOf: rulesURL.deletingLastPathComponent().appendingPathComponent("health-guides.json"))
+            let guides = try JSONSerialization.jsonObject(with: guideData) as? [[String:Any]] ?? []
+            return ["guideCards":guides, "practiceLog":store["practiceLog"] ?? [], "coachStyle": style.trimmingCharacters(in: .whitespacesAndNewlines), "commandRules": commandRules, "tasks": store["tasks"] ?? [], "date":fmt.string(from:Date()),"chatSession":store["chatSession"] ?? "","consent":sharingAllowed,"demo":demo,
                     "entries":entries,"habits":store["habits"] ?? [],"chatHome":true,
                     "chatHealth":store["chatHealth"] ?? false,"chatThread":store["chatThread"] ?? []] as [String:Any]
         case "eraseAccount":
@@ -145,10 +147,12 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
             }
             if !allow { return ["session": try forgetChat()] }
             try write("consent", true)
-        case "tasks":
-            guard let items = args["items"] as? [String], items.count <= 40,
-                  items.allSatisfy({ !$0.isEmpty && $0.utf16.count <= 120 }) else { throw MindError("할 일 이름과 개수를 확인해 주세요.") }
-            try write("tasks", items)
+        case "practiceLog":
+            guard let items = args["items"] as? [[String:String]], items.count <= 14,
+                  items.allSatisfy({ ["active","held","done"].contains($0["status"] ?? "") && ($0["title"]?.count ?? 0) <= 120 }) else {
+                throw MindError("건강 실천을 저장하지 못했어요.")
+            }
+            try write("practiceLog", items)
         case "emergencyDial":
             guard let number = URL(string: "tel:119"), await UIApplication.shared.open(number) else {
                 throw MindError("휴대폰의 전화 앱에서 119를 눌러 주세요.")

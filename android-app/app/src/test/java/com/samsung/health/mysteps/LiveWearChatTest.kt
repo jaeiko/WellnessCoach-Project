@@ -40,10 +40,10 @@ class LiveWearChatTest {
             advanceUntilIdle()
             assertEquals("76 bpm", vm.chatMessages.value.last().text)
             coVerify(exactly = 0) { api.sendMessage(any(), any()) }
-            coEvery { api.dailyCoach(any(), any()) } returns com.samsung.health.mysteps.data.api.DailyReply("앞에서 말한 심박은 76이었어요.")
+            coEvery { api.dailyCoach(any(), any()) } returns com.samsung.health.mysteps.data.api.DailyReply("지금 연결한 심박 기록이 없어요.")
             vm.sendMessage("그 숫자가 얼마였지?", attachDaily = false)
             advanceUntilIdle()
-            coVerify { api.dailyCoach(match { req -> req.history.last()["text"] == "76 bpm" && "사용자가 이번 대화에 연결한 기록:" !in req.text }, any()) }
+            coVerify { api.dailyCoach(match { req -> req.history.none { "76" in it["text"].orEmpty() } && "사용자가 이번 대화에 연결한 기록:" !in req.text }, any()) }
             coVerify(exactly = 0) { api.sendMessage(any(), any()) }
             coEvery { api.sendMessage(any(), any()) } returns ChatResponse("지난 답변")
             every { identity.sharingAllowed } returns false
