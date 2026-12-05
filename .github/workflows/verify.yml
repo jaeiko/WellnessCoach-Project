@@ -82,9 +82,14 @@ jobs:
           adb shell am instrument -w -e class com.samsung.health.mysteps.SettingsNavigationTest,com.samsung.health.mysteps.SharingConsentUiTest com.samsung.health.mysteps.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/phone-ui-tests.log"
           grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/phone-ui-tests.log"
           python3 tools/check_chat_keyboard.py "$RUNNER_TEMP/phone-ui"
+          mkdir -p "$RUNNER_TEMP/phone-ui/thinking"
+          for n in $(seq -w 0 15); do
+            adb exec-out run-as com.samsung.health.mysteps cat "cache/thinking-frames/face-$n.png" > "$RUNNER_TEMP/phone-ui/thinking/face-$n.png"
+            test -s "$RUNNER_TEMP/phone-ui/thinking/face-$n.png"
+          done
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: Meonjeobom-Android-screens
+          name: Wellco-Android-screens
           path: ${{ runner.temp }}/phone-ui
           retention-days: 14
       - name: Compile Android and Wear releases with a deployment URL
@@ -102,9 +107,12 @@ jobs:
           xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/WellnessRelease" CODE_SIGNING_ALLOWED=NO build
           release_plist="$RUNNER_TEMP/WellnessRelease/Build/Products/Release-iphoneos/WellnessCoach.app/Info.plist"
           test "$(plutil -extract CFBundleIdentifier raw "$release_plist")" = com.wellnesscoach.mobile
+          test "$(plutil -extract WellnessAPIURL raw "$release_plist")" = "https://wellnesscoach-api-igxanzysnq-du.a.run.app/"
           plutil -extract FirebaseAPIKey raw "$release_plist" | grep -Eq '^AIza[A-Za-z0-9_-]{35}$'
       - name: Build iPhone simulator app
         run: xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/WellnessBuild" CODE_SIGNING_ALLOWED=NO build
+      - name: Exercise chat, device actions and consent races
+        run: node ios-app/tests/chat.cjs
       - name: Check bundled diary and entitlements
         run: |
           test -f "$RUNNER_TEMP/WellnessBuild/Build/Products/Debug-iphonesimulator/WellnessCoach.app/mobile-ui/index.html"

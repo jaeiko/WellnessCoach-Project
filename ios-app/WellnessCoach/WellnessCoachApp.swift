@@ -24,6 +24,7 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         store["consent"] as? Bool == true && (demo || store["consentVersion"] as? String != nil)
     }
     private var pageGeneration = 0
+    private var consentGeneration = 0
     private var erasing = false
     private var storageReady = false
     private var startPage: URL!
@@ -74,6 +75,21 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         store = updated
     }
 
+    private func forgetChat() throws -> String {
+        let next = "session_" + UUID().uuidString
+        var updated = store
+        updated["chatSession"] = next
+        updated["chatThread"] = []
+        updated["consent"] = false
+        consentGeneration += 1
+        speech.stop(cancel: true)
+        speech.silence()
+        let data = try JSONSerialization.data(withJSONObject: updated)
+        try data.write(to: storeURL, options: [.atomic, .completeFileProtection])
+        store = updated
+        return next
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.standardizedFileURL == startPage.standardizedFileURL,
               let msg = message.body as? [String:Any], let id = msg["id"] as? Int,
@@ -100,7 +116,12 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         case "bootstrap":
             guard storageReady else { throw MindError("저장된 일기를 열 수 없어요. 기기를 잠금 해제한 뒤 다시 실행해주세요.") }
             if store["chatSession"] == nil { try write("chatSession", "session_" + UUID().uuidString) }
-            return ["date":fmt.string(from:Date()),"chatSession":store["chatSession"] ?? "","consent":sharingAllowed,"demo":demo,
+            guard let rulesURL = Bundle.main.url(forResource: "chat-commands", withExtension: "tsv", subdirectory: "mobile-ui") else {
+                throw MindError("대화 기능을 열지 못했어요.")
+            }
+            let commandRules = try String(contentsOf: rulesURL, encoding: .utf8)
+            let style = try String(contentsOf: rulesURL.deletingLastPathComponent().appendingPathComponent("coach-voice.txt"), encoding: .utf8)
+            return ["coachStyle": style.trimmingCharacters(in: .whitespacesAndNewlines), "commandRules": commandRules, "tasks": store["tasks"] ?? [], "date":fmt.string(from:Date()),"chatSession":store["chatSession"] ?? "","consent":sharingAllowed,"demo":demo,
                     "entries":entries,"habits":store["habits"] ?? [],"chatHome":true,
                     "chatHealth":store["chatHealth"] ?? false,"chatThread":store["chatThread"] ?? []] as [String:Any]
         case "eraseAccount":
@@ -122,21 +143,38 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
                 guard let version = args["version"] as? String, !version.isEmpty else { throw MindError("데이터 처리 안내를 확인해주세요.") }
                 try write("consentVersion", version)
             }
-            try write("consent", allow)
-            if !allow { try write("chatThread", []); try write("chatSession", "session_" + UUID().uuidString) }
+            if !allow { return ["session": try forgetChat()] }
+            try write("consent", true)
+        case "tasks":
+            guard let items = args["items"] as? [String], items.count <= 40,
+                  items.allSatisfy({ !$0.isEmpty && $0.utf16.count <= 120 }) else { throw MindError("할 일 이름과 개수를 확인해 주세요.") }
+            try write("tasks", items)
+        case "emergencyDial":
+            guard let number = URL(string: "tel:119"), await UIApplication.shared.open(number) else {
+                throw MindError("휴대폰의 전화 앱에서 119를 눌러 주세요.")
+            }
+        case "shareText":
+            guard let text = args["text"] as? String, !text.isEmpty, presentedViewController == nil else { throw MindError("공유 창을 열지 못했어요.") }
+            let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            present(sheet, animated: true)
         case "chatHealth":
             let enabled = args["enabled"] as? Bool == true
             if enabled && !demo { try await health.authorize(); try write("requestedHealth", true) }
             try write("chatHealth", enabled)
         case "chatToday":
             guard store["chatHealth"] as? Bool == true else { return [:] as [String:Any] }
-            let now = Date()
-            let record = demo ? DayRecord(steps:4280,sleep:427) : await health.read(now)
-            var row: [String:Any] = ["date":fmt.string(from:now)]
+            let requested = args["date"] as? String ?? fmt.string(from: Date())
+            guard let day = fmt.date(from: requested), fmt.string(from: day) == requested, requested <= fmt.string(from: Date()) else {
+                throw MindError("조회할 날짜를 확인해 주세요.")
+            }
+            let record = demo ? DayRecord(steps:4280,sleep:427) : await health.read(day)
+            var row: [String:Any] = ["date":requested]
             row["steps"] = record.steps; row["sleep"] = record.sleep
             return row
         case "saveChat":
-            if sharingAllowed || demo {
+            if sharingAllowed, let requested = args["session"] as? String, requested == store["chatSession"] as? String {
                 let items = args["items"] as? [[String:Any]] ?? []
                 try write("chatThread", Array(items.suffix(40)))
             }
@@ -162,11 +200,17 @@ final class MindController: UIViewController, WKScriptMessageHandler, WKNavigati
         case "api":
             guard sharingAllowed, let route = args["route"] as? String, let payload = args["payload"] as? [String:Any] else { throw MindError("서버 전송 동의가 필요해요.") }
             if demo && store["demoUID"] == nil { try write("demoUID", "demo_" + UUID().uuidString) }
+            let consentAtStart = consentGeneration
             do {
-                return try await api.post(route, body: payload, demo: demo, demoUID: store["demoUID"] as? String ?? "",
+                let response = try await api.post(route, body: payload, demo: demo, demoUID: store["demoUID"] as? String ?? "",
                                           consent: store["consentVersion"] as? String)
+                guard consentAtStart == consentGeneration, sharingAllowed else { throw MindError("전송 동의가 변경됐어요.") }
+                return response
             } catch WellnessPolicyError.changed {
-                try write("consent", false)
+                if consentAtStart == consentGeneration {
+                    let next = try forgetChat()
+                    web.callAsyncJavaScript("window.resetSharing?.(next)", arguments: ["next": next], in: nil, in: .page, completionHandler: nil)
+                }
                 throw MindError("AI 제공자 안내가 바뀌었어요. 서버 전송에 다시 동의해주세요.")
             }
         case "record": return ["text":try await speech.listen(automaticEnd: args["conversation"] as? Bool == true)]

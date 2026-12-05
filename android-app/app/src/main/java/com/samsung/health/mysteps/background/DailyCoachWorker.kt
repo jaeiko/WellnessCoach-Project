@@ -43,7 +43,7 @@ class DailyCoachWorker @AssistedInject constructor(@Assisted context: Context, @
             val show = PendingIntent.getActivity(context, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             manager.notify(id, Notification.Builder(context, "daily_coach").setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(show).setAutoCancel(true)
-                .setContentTitle("먼저봄").setContentText(message).build())
+                .setContentTitle("웰시코기").setContentText(message).build())
         }
 
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

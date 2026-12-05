@@ -23,7 +23,9 @@ class LiveWearChatTest {
             val history = mockk<HealthHistory>()
             coEvery { history.day(any()) } returns DayHistory(HistoryAccess(), com.samsung.health.mysteps.data.model.StepData(null, 0, arrayListOf()), null)
             val identity = mockk<UserIdentity>()
+            every { identity.coachStyle } returns "웰시코기 웰코"
             every { identity.sharingAllowed } returns true
+            every { identity.commands } returns ChatCommands(java.io.File("../../mobile-ui/chat-commands.tsv").readText())
             every { identity.recentChat() } returns emptyList()
             every { identity.chatSession() } returns "session_test"
             every { identity.rememberChat(any()) } just Runs
@@ -38,6 +40,11 @@ class LiveWearChatTest {
             advanceUntilIdle()
             assertEquals("76 bpm", vm.chatMessages.value.last().text)
             coVerify(exactly = 0) { api.sendMessage(any(), any()) }
+            coEvery { api.dailyCoach(any(), any()) } returns com.samsung.health.mysteps.data.api.DailyReply("앞에서 말한 심박은 76이었어요.")
+            vm.sendMessage("그 숫자가 얼마였지?", attachDaily = false)
+            advanceUntilIdle()
+            coVerify { api.dailyCoach(match { req -> req.history.last()["text"] == "76 bpm" && "사용자가 이번 대화에 연결한 기록:" !in req.text }, any()) }
+            coVerify(exactly = 0) { api.sendMessage(any(), any()) }
             coEvery { api.sendMessage(any(), any()) } returns ChatResponse("지난 답변")
             every { identity.sharingAllowed } returns false
             vm.refreshPrivacy()
@@ -50,11 +57,12 @@ class LiveWearChatTest {
             advanceUntilIdle()
             assertEquals("지난 답변", vm.chatMessages.value.last().text)
             coVerify(exactly = 1) { api.sendMessage(match { it.message == "설문 다시 보기" }, any()) }
+            coEvery { api.dailyCoach(any(), any()) } returns com.samsung.health.mysteps.data.api.DailyReply("지난 답변")
             vm.sendMessage("수면 기록도 봐주고 근처 내과도 찾아줘")
             advanceUntilIdle()
             assertEquals("내과", vm.chatMessages.value.last().nearbyCategory)
             assertEquals("지난 답변", vm.chatMessages.value.last().text)
-            coVerify { api.sendMessage(match { "수면 기록" in it.message }, any()) }
+            coVerify { api.dailyCoach(match { "수면 기록" in it.text }, any()) }
         } finally { Dispatchers.resetMain() }
     }
 }

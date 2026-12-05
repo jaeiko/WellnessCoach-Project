@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">먼저봄</string>
+    <string name="app_name">웰시코기</string>
     <string name="steps_by_hour">시간별 걸음</string>
     <string name="summary_text_steps">걸음</string>
     <string name="text_Target">목표</string>

@@ -41,7 +41,7 @@ fun DashboardScreen(
                         Surface(shape = RoundedCornerShape(9.dp), color = androidx.compose.ui.graphics.Color(0xFF10483F)) {
                             Image(painterResource(R.drawable.brand_mark), null, Modifier.size(32.dp))
                         }
-                        Text("먼저봄", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("웰시코기", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(if (selectedDate == LocalDate.now()) "오늘의 건강 기록" else "건강 기록", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)

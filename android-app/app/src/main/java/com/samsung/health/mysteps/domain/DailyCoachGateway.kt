@@ -47,10 +47,10 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
         check(identity.sharingAllowed && settings.value.receiving)
         val version = store.generation()
         val query = question.trim()
-        val instruction = "한국어로 질문에 직접 답하세요. 수치만 물으면 수치·단위와 필요한 측정 시각만 답하고 추가 질문이나 조언을 생략하세요. 짧은 문장으로 말하고, 인사와 글머리 기호는 생략하세요."
+        val instruction = identity.coachStyle + "\n앞선 대화의 대상과 가장 최근의 정정을 이어서 한국어로 답하세요. 기기에서 할 일과 공유를 처리하며, 직접 전송·결제·예약했다고 말하지 마세요. 건강을 묻지 않으면 수치나 설문을 언급하지 마세요. 수치만 물으면 수치·단위와 필요한 측정 시각만 답하고 추가 질문이나 조언을 생략하세요. 짧은 문장으로 말하고, 인사와 글머리 기호는 생략하세요."
         val context = checkNotNull(chatContext(3980 - query.length - instruction.length))
         val answer = send(version, "$instruction\n$context\n질문: $query",
-            history.takeLast(6), false)
+            history.takeLast(10), false)
         check(version == store.generation() && identity.sharingAllowed)
         return answer
     }
@@ -68,7 +68,7 @@ class DailyCoachGateway @Inject constructor(private val store: DailyCoachStore, 
         val events = listOfNotNull(checkin) + DailyCoaching.recordEvents(records, now) + store.wearEvents(now)
         val event = store.claim(events, now) ?: return null
         val context = contextText(store.readings(now), records, now, personal = personal)
-        val text = send(version, "먼저 제안받기를 켠 사용자입니다. 이번 변화: ${event.reason}\n$context\n" +
+        val text = send(version, identity.coachStyle + "\n먼저 제안받기를 켠 사용자입니다. 이번 변화: ${event.reason}\n$context\n" +
             "목표, 가능한 시간, 직접 남긴 컨디션과 서로 다른 기록을 함께 살피세요. 일상에서 바로 할 수 있는 한 가지를 한두 문장의 일상적인 말로 제안하세요. 인사, 상투적인 공감, 끝맺음 질문과 글머리 기호는 빼세요. " +
             "건너뛴 행동은 반복하지 말고, 조언을 원치 않거나 도움이 될 근거가 없으면 보류하세요. " +
             "목표에 주변 병원을 찾고 싶다는 뜻이 있을 때만 nearby_care를 선택하세요. 실제 검색 결과를 꾸며내지 마세요. " +

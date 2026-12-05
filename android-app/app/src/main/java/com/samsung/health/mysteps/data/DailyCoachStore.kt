@@ -89,7 +89,7 @@ class DailyCoachStore @Inject constructor(@ApplicationContext private val contex
         if (!guide.automatic || guide.suggestion.isBlank() || guide.outcome.isNotBlank()) return "다시 알려드릴 제안이 아직 없어요."
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         if (!manager.areNotificationsEnabled() || manager.getNotificationChannel("daily_coach")?.importance == android.app.NotificationManager.IMPORTANCE_NONE)
-            return "폰 설정에서 먼저봄 알림을 허용한 뒤 다시 요청해 주세요."
+            return "폰 설정에서 웰시코기 알림을 허용한 뒤 다시 요청해 주세요."
         com.samsung.health.mysteps.background.SuggestionReminder.schedule(context, guide.suggestedAt)
         return "약 30분 뒤에 이 제안을 다시 알려드릴게요."
     }

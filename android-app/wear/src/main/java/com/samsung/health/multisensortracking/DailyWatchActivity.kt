@@ -39,7 +39,7 @@ class DailyWatchActivity : Activity() {
         }
         val markSize = (40 * resources.displayMetrics.density).roundToInt()
         column.addView(ImageView(this).apply { setImageResource(R.drawable.brand_mark) }, markSize, markSize)
-        column.addView(TextView(this).apply { text = "먼저봄"; textSize = 19f; gravity = Gravity.CENTER })
+        column.addView(TextView(this).apply { text = "웰시코기"; textSize = 19f; gravity = Gravity.CENTER })
         state = TextView(this).apply { gravity = Gravity.CENTER }
         column.addView(state)
         toggle = Button(this).apply {

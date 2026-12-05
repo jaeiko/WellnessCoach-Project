@@ -1,7 +1,19 @@
 "use strict";
 
 let phoneThread = [], phoneHome = false, phoneBusy = false, callEpoch = 0, inCall = false, latestHealth = null;
-let healthRequest = 0, pendingChat = null;
+let healthRequest = 0, pendingChat = null, threadEpoch = 0, phoneThinking = false;
+let deviceRules = [], deviceTasks = [], coachStyle = "";
+window.clearPhoneThread = function (nextSession) {
+  ++threadEpoch;
+  phoneThinking = false;
+  phoneBusy = false;
+  window.endChatCall();
+  pendingChat = null;
+  phoneThread = [];
+  el("chatInput").value = "";
+  if (nextSession) session = nextSession;
+  renderPhoneChat();
+};
 window.cancelPendingChat = () => { pendingChat = null; };
 window.resumePendingChat = async () => {
   const action = pendingChat;
@@ -18,10 +30,31 @@ el("chatInput").onblur = () => document.body.classList.remove("chat-typing");
 function renderPhoneChat() {
   const box = el("chatHistory");
   box.replaceChildren();
+  el("chatThinking").hidden = !phoneThinking;
   el("chatWelcome").hidden = phoneThread.length > 0;
   for (const turn of phoneThread) {
     const line = item(box, turn.text);
     line.className = "chat-line " + (turn.role === "user" ? "from-me" : "from-coach");
+    if (turn.role === "assistant") {
+      const label = document.createElement("div");
+      label.className = "chat-speaker";
+      const avatar = document.createElement("img");
+      avatar.src = "corgi_face.webp"; avatar.alt = ""; avatar.width = 28; avatar.height = 28;
+      label.append(avatar, document.createTextNode("웰코"));
+      line.prepend(label);
+    }
+    if (turn.emergency) {
+      const dial = document.createElement("button");
+      dial.textContent = "한국 119 전화 열기";
+      dial.onclick = () => native("emergencyDial").catch(e => status(e.message));
+      line.append(dial);
+    }
+    if (turn.shareText) {
+      const share = document.createElement("button");
+      share.textContent = "공유할 앱 선택";
+      share.onclick = () => native("shareText", {text: turn.shareText}).catch(e => status(e.message));
+      line.append(share);
+    }
     if (turn.map) {
       const button = document.createElement("button");
       button.textContent = "주변 병원 지도";
@@ -54,15 +87,18 @@ async function refreshPhoneHealth() {
 }
 
 function mapIntent(text) {
-  if (/찾지|보여주지|원하지|필요\s?없/.test(text) || !/근처|주변|가까운|지도|찾아|어디/.test(text)) return null;
+  if (/말고|싫|찾지|보여주지|원하지|필요\s?없/.test(text) || !/근처|주변|가까운|지도|찾아|어디/.test(text)) return null;
   return text.match(/가정의학과|정형외과|이비인후과|산부인과|피부과|정신건강의학과|소아청소년과|내과|치과|안과|병원/)?.[0] || null;
 }
 
 async function phoneSend(text) {
   text = text.trim();
   if (!text || phoneBusy) return null;
+  if (text.length > 4000) throw new Error("내용이 길어요. 4000자 안에서 나눠 말해 주세요.");
+  const epoch = threadEpoch;
+  const command = parseDeviceCommand(deviceRules, text);
   const map = mapIntent(text);
-  const local = map && (!el("consent").checked || !/컨디션|조언|피곤|수면|통증|증상|아파|어지|숨이|건강 기록|분석/.test(text));
+  const local = command || (map && !/컨디션|조언|피곤|수면|통증|증상|아파|아픈|어지|숨이|가슴|다쳤|피가|건강 기록|분석/.test(text));
   if (!local && !el("consent").checked) {
     el("chatInput").value = text;
     pendingChat = () => phoneSend(text);
@@ -72,33 +108,73 @@ async function phoneSend(text) {
     return null;
   }
   phoneBusy = true;
-  const userTurn = {role: "user", text};
+  phoneThinking = !local;
+  const history = phoneThread.filter(t => !t.onDevice).slice(-10).map(t => ({role: t.role, text: t.text.slice(0,4000)}));
+  const userTurn = {role: "user", text, onDevice: Boolean(local)};
   phoneThread.push(userTurn);
   el("chatInput").value = "";
   renderPhoneChat();
   try {
-    let answer;
-    if (local) answer = "지도에서 가까운 " + map + " 위치와 가는 길을 확인하세요.";
+    let answer, shareText = null, emergency = false;
+    if (command) {
+      const last = phoneThread.findLast(t => t.role === "assistant");
+      const result = deviceReply(command, deviceTasks, last?.shareText || last?.text);
+      if (result.tasks !== deviceTasks) {
+        await native("tasks", {items: result.tasks});
+        deviceTasks = result.tasks;
+      }
+      answer = result.text;
+      shareText = result.shareText;
+      emergency = Boolean(result.emergency);
+    } else if (local) answer = "지도에서 가까운 " + map + " 위치와 가는 길을 확인하세요.";
     else {
-      const row = await refreshPhoneHealth();
+      const date = new Date();
+      if (/그저께|그제/.test(text)) date.setDate(date.getDate() - 2);
+      else if (/어제/.test(text)) date.setDate(date.getDate() - 1);
+      const day = iso(date), useHealth = el("chatHealthUse").checked, atHealthRequest = healthRequest;
+      const reading = !useHealth ? null : day === iso(new Date()) ? refreshPhoneHealth() : native("chatToday", {date: day});
+      let row = await Promise.resolve(reading).catch(() => {
+        status("건강 기록을 읽지 못해 대화만 보낼게요.");
+        return null;
+      });
+      if (epoch !== threadEpoch || !el("consent").checked) return null;
+      if (!el("chatHealthUse").checked || (day !== iso(new Date()) && atHealthRequest !== healthRequest)) row = null;
       const health = {};
       if (row?.steps != null) health.exercise_data = [{stats: {total_steps: row.steps}}];
       if (row?.sleep != null) health.sleep_data = {duration_minutes: row.sleep};
       if (row) health.date = row.date;
-      const result = await api("chat", {message: text, sessionId: session, observationDate: iso(new Date()),
-        healthData: row ? health : null});
+      const tool = /설문|뉴스|날씨|유튜브|참고\s?자료/.test(text) ||
+        /^(?:(?:오늘|어제|내|건강|하루|활동|기록|데이터|전체|좀)(?:의|을|를)?\s*)*분석(?:\s*해\s*(?:줘요?|주세요|줄래요?)?)?[.!? ]*$/.test(text);
+      if (demo || tool) {
+        const result = await api("chat", {message: text, sessionId: session, observationDate: day, healthData: row ? health : null});
+        answer = coachText(result.chatResponse);
+      } else {
+        const context = coachStyle + "\n지금 묻는 일부터 답해요. 정정한 내용은 앞선 말보다 우선해요. 건강을 묻지 않으면 측정값이나 설문을 언급하지 않아요.\n" +
+          (row ? "사용자가 이번 대화에 연결한 기록: " + JSON.stringify(health) + "\n" : "");
+        const prompt = context + "질문: " + text;
+        const payload = {kind: /들어\s*(?:줘|주세요)/.test(text) ? "listen" : "reflect",
+          text: prompt.length <= 4000 ? prompt : text,
+          history: prompt.length <= 4000 ? history : [{role:"user",text:context.slice(0,4000)}, ...history.slice(-9)]};
+        answer = coachText((await api("reflection", payload)).text);
+      }
       if (!el("consent").checked) return null;
-      answer = coachText(result.chatResponse);
     }
-    phoneThread.push({role: "assistant", text: answer, map});
+    if (epoch !== threadEpoch) return null;
+    phoneThread.push({role: "assistant", text: answer, map: command ? null : map, shareText, emergency, onDevice: Boolean(local)});
     phoneThread = phoneThread.slice(-40);
-    if (el("consent").checked) await native("saveChat", {items: phoneThread});
+    if (el("consent").checked) {
+      try { await native("saveChat", {items: phoneThread, session}); }
+      catch (e) { if (epoch === threadEpoch) status("답변은 도착했지만 이 기기에 대화를 저장하지 못했어요."); }
+    }
     return answer;
   } catch (err) {
+    if (epoch !== threadEpoch) return null;
     phoneThread = phoneThread.filter(turn => turn !== userTurn);
     el("chatInput").value = text;
     throw err;
-  } finally { phoneBusy = false; renderPhoneChat(); }
+  } finally {
+    if (epoch === threadEpoch) { phoneBusy = false; phoneThinking = false; renderPhoneChat(); }
+  }
 }
 
 window.endChatCall = function () {
@@ -107,6 +183,7 @@ window.endChatCall = function () {
   inCall = false;
   el("callToggle").textContent = "통화";
   el("callState").textContent = "";
+  el("interruptCall").hidden = true;
   native("stopRecord", {cancel: true}).catch(() => {});
   native("silence").catch(() => {});
   renderPhoneChat();
@@ -128,14 +205,16 @@ async function phoneCall() {
   renderPhoneChat();
   try {
     while (id === callEpoch && tab === "chat" && !document.hidden) {
+      el("interruptCall").hidden = true;
       el("callState").textContent = "듣고 있어요";
       const result = await native("record", {conversation: true});
       const phrase = result.text.trim();
-      if (id !== callEpoch || !phrase || /^(통화 종료|전화 끊어|통화 끝)[.!]?$/.test(phrase)) break;
+      if (id !== callEpoch || !phrase || /^(?:이제\s*)?(?:(?:통화|전화)(?:를)?\s*)?(?:끊어(?:줘|주세요)?|끊자|끊을게(?:요)?|(?:통화|전화)\s*(?:종료|끝|그만)|(?:통화|전화)\s*마칠게(?:요)?)[.!?…]*$/.test(phrase)) break;
       el("callState").textContent = "답변을 기다리고 있어요";
       const reply = await phoneSend(phrase);
       if (id !== callEpoch || !reply) break;
-      el("callState").textContent = "먼저봄이 말하고 있어요";
+      el("callState").textContent = "웰코가 말하고 있어요";
+      el("interruptCall").hidden = false;
       await native("speakTurn", {text: reply});
     }
   } catch (error) { if (id === callEpoch) status(error.message); }
@@ -144,6 +223,12 @@ async function phoneCall() {
 
 window.setupPhoneChat = function (data) {
   phoneHome = true;
+  deviceRules = (data.commandRules || "").split(/\r?\n/).filter(s => s && !s.startsWith("#")).map(row => {
+    const [action, pattern] = row.split("\t");
+    return {action, pattern: new RegExp("^(?:" + pattern + ")$")};
+  });
+  deviceTasks = data.tasks || [];
+  coachStyle = data.coachStyle || "";
   fitPhoneChat();
   phoneThread = (data.chatThread || []).filter(t => typeof t.text === "string" && ["user","assistant"].includes(t.role));
   el("chatHealthUse").checked = Boolean(data.chatHealth);
@@ -167,6 +252,8 @@ el("chatInput").onkeydown = (event) => {
   }
 };
 on("chatSend", () => phoneSend(el("chatInput").value));
+on("interruptCall", () => { el("interruptCall").hidden = true; return native("silence"); });
+on("chatTasks", () => phoneSend("할 일 보여줘"));
 on("chatSleep", () => phoneSend("잠을 설쳤는데 오늘은 어떻게 쉴까?"));
 on("chatNearby", () => phoneSend("근처 병원을 찾아줘"));
 on("chatHealthCard", () => { document.body.classList.add("chat-options-open"); return refreshPhoneHealth(); });

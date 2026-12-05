@@ -80,7 +80,7 @@ class DailyWatchService : Service(), SensorEventListener {
         val open = PendingIntent.getActivity(this, 0, Intent(this, DailyWatchActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val notice = Notification.Builder(this, "daily").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("먼저봄이 워치 기록을 받고 있어요").setContentText("워치에서 연동을 중지할 수 있어요.")
+            .setContentTitle("웰코가 워치 기록을 받고 있어요").setContentText("워치에서 연동을 중지할 수 있어요.")
             .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null, "중지", stop).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
         else startForeground(1, notice)
@@ -198,7 +198,7 @@ class DailyWatchService : Service(), SensorEventListener {
                 phone = selected?.id
                 phoneRemote = selected != null && !selected.isNearby
                 status = when {
-                    selected == null -> "연결한 휴대폰에서 먼저봄을 열어 주세요."
+                    selected == null -> "연결한 휴대폰에서 웰시코기를 열어 주세요."
                     phoneRemote -> "휴대폰에 원격으로 연결됐어요."
                     else -> "근처 휴대폰 앱 발견"
                 } + dailyStatus

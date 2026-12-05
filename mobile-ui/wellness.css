@@ -202,7 +202,8 @@ body.chat-open { display: flex; flex-direction: column; height: var(--chat-heigh
 .chat-open header, .chat-open nav, .chat-open main { width: min(100%, 46rem); flex-shrink: 0; }
 .chat-open main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; position: relative; }
 .chat-open #chat { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
-#callState { margin-inline: 1rem; color: var(--accent); font-weight: 600; }
+#callBar { display: flex; align-items: center; justify-content: space-between; padding-inline: 1rem; }
+#callState { color: var(--accent); font-weight: 600; }
 #callState:not(:empty) { padding: .5rem 0; }
 #chatWelcome { margin: 0 0 auto; padding: clamp(1rem, 10vh, 5rem) 1.4rem 1rem; overflow-y: auto; }
 #chatWelcome h1 { font-size: clamp(1.6rem, 6vw, 2.1rem); letter-spacing: -.05em; margin: 0 0 .7rem; }
@@ -232,3 +233,18 @@ body.chat-open { display: flex; flex-direction: column; height: var(--chat-heigh
   margin-top: 1.25rem; width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .9rem 0; background: transparent; }
 #chatHealthPreview { font-size: .85rem; color: var(--muted); }
 @media (max-height: 440px) { .chat-typing #chatHealthCard { display: none; } }
+
+.corgi-intro { display: flex; align-items: center; gap: .7rem; }
+.corgi-intro img { object-fit: contain; }
+.corgi-intro h1 { margin: 0; }
+.chat-speaker { display: flex; align-items: center; gap: .35rem; color: var(--accent); font-size: .8rem; font-weight: 600; }
+
+#chatThinking { display: flex; align-items: center; flex-shrink: 0; gap: .5rem; padding: .35rem 1rem; color: var(--muted); font-size: .86rem; }
+#chatThinking img { object-fit: contain; transform-origin: 50% 78%; animation: corgi-think 2s ease-in-out infinite; }
+.thought-dots { display: flex; gap: 3px; }
+.thought-dots i { width: 4px; height: 4px; border-radius: 100%; background: var(--accent); animation: corgi-dot 2s ease-in-out infinite; }
+.thought-dots i:nth-child(2) { animation-delay: .2s; }
+.thought-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes corgi-think { 0%, 100% { transform: rotate(0); } 25% { transform: translateY(-2px) rotate(9deg); } 75% { transform: translateY(-2px) rotate(-9deg); } }
+@keyframes corgi-dot { 0%, 55%, 100% { transform: translateY(0); opacity: .55; } 25% { transform: translateY(-3px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #chatThinking img, .thought-dots i { animation: none; } }

@@ -9,7 +9,7 @@ import android.widget.TextView
 class HealthPermissionRationale : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "먼저봄 건강 기록 사용 안내"
+        title = "웰시코기 건강 기록 사용 안내"
         val content = TextView(this).apply {
             val pad = (24 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)

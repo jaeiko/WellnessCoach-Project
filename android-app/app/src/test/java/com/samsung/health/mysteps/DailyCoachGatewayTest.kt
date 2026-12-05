@@ -31,6 +31,7 @@ class DailyCoachGatewayTest {
         every { store.readings(any()) } returns listOf(WatchReading(WatchMetric.HEART, 76.0, now - 2000))
         every { store.claim(any(), any()) } answers { firstArg<List<CoachEvent>>().firstOrNull() }
         every { store.publish(any(), 8L, any(), any()) } returns true
+        every { identity.coachStyle } returns "웰시코기 웰코"
         every { identity.sharingAllowed } returns true
         coEvery { identity.credentials() } returns ("test_user" to token)
         coEvery { samsung.latest(any()) } returns listOf(HealthReading("심박 기록", 103.0, "bpm", now - 2 * DailyCoaching.HOUR))

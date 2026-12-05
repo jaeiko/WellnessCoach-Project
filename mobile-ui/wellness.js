@@ -225,6 +225,10 @@ function requireConsent() {
   if (!el("consent").checked)
     throw new Error("아래에서 서버 전송에 동의한 뒤 이용해주세요.");
 }
+window.resetSharing = function (nextSession) {
+  el("consent").checked = false;
+  if (document.body.classList.contains("phone-chat")) window.clearPhoneThread?.(nextSession);
+};
 async function api(route, payload) {
   requireConsent();
   try {
@@ -260,7 +264,10 @@ el("consent").onchange = async () => {
       el("consent").checked = false;
       await showPrivacy();
     } else {
-      await native("consent", {allow: el("consent").checked});
+      const allowed = el("consent").checked;
+      if (!allowed && document.body.classList.contains("phone-chat")) window.clearPhoneThread?.();
+      const result = await native("consent", {allow: allowed});
+      if (!allowed && result?.session) session = result.session;
       if (el("consent").checked && tab === "chat") await window.resumePendingChat?.();
     }
   } catch (e) { el("consent").checked = false; status(e.message); }
@@ -495,7 +502,7 @@ on("sendVoice", async () => {
   const reply = coachText(result.text);
   turns.push({ role: "user", text }, { role: "assistant", text: reply });
   item(el("turns"), "나\n" + text);
-  item(el("turns"), "먼저봄\n" + reply);
+  item(el("turns"), "웰코\n" + reply);
   el("utterance").value = "";
   if (result.urgent) {
     el("sendVoice").disabled = true;

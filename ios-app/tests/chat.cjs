@@ -1,0 +1,93 @@
+const fs=require("fs"), vm=require("vm"), assert=require("assert/strict");
+const base = require("node:path").resolve(__dirname, "../../mobile-ui") + "/";
+class Element {
+ constructor(id){this.id=id;this.value="";this.textContent="";this.checked=false;this.hidden=false;this.dataset={};this.handlers={};this.children=[];
+  const keys=new Set();this.classList={add:(v)=>keys.add(v),remove:(v)=>keys.delete(v),toggle:(v,on)=>on?keys.add(v):keys.delete(v),contains:(v)=>keys.has(v)};
+  this.style={setProperty(){}};
+ }
+ querySelector(){return this.children[0] || (this.children[0]=new Element("first"))}
+ setAttribute(k,v){this[k]=v}
+ addEventListener(k,f){this.handlers[k]=f}
+ replaceChildren(){this.children=[]}
+ append(...kids){this.children.push(...kids)}
+ prepend(...kids){this.children.unshift(...kids)}
+ focus(){} scrollIntoView(){}
+}
+(async()=>{
+ const elements=new Map([...fs.readFileSync(base+"index.html","utf8").matchAll(/id="([^"]+)"/g)].map(([_,id])=>[id,new Element(id)]));
+ const tabs=["chat","week","journal","care","voice"].map(k=>{const e=new Element(k+"nav"); e.dataset.tab=k; return e});
+ const listeners={}; const doc={hidden:false,body:new Element("body"),getElementById:id=>elements.get(id),querySelectorAll:q=>q==="[data-tab]"?tabs:[],querySelector:q=>tabs.find(t=>q.includes(t.dataset.tab)),createElement:()=>new Element("new"),createTextNode:text=>({textContent:text}),addEventListener:(k,v)=>listeners[k]=v};
+ let deferredApi = null, holdReply = false;
+ const calls=[], captures=["오늘은 잠깐 쉴 수 있어","통화 종료"];const ctx={console,document:doc,crypto:require("crypto").webcrypto,Date,Uint32Array,setTimeout,clearTimeout,setInterval:()=>0,clearInterval,URLSearchParams,addEventListener(){}};
+ ctx.window=ctx;ctx.webkit={messageHandlers:{wellness:{postMessage({id,action,data}){
+  calls.push({action,data}); let value=null;
+  if(action==="bootstrap")value={commandRules:fs.readFileSync(base+"chat-commands.tsv","utf8"),coachStyle:"웰시코기 웰코",tasks:[],date:"2026-12-05",consent:true,chatHome:true,chatHealth:true,demo:false,chatSession:"session_smoke"};
+  if(action==="chatToday")value={date:"2026-12-05",steps:987,sleep:270};
+  if(action==="api" && holdReply){deferredApi=id;return;}
+  if(action==="api")value={chatResponse:"• **점심 뒤에** 5분 쉬어요.",text:"• **점심 뒤에** 5분 쉬어요."};
+  if(action==="record")value={text:captures.shift()||""};
+  if(action==="disclosure")value={version:"v2",provider:"Gemini"};
+  queueMicrotask(()=>ctx.wellnessReply(id,value,null));
+ }}}};vm.createContext(ctx);
+ for(const name of ["wellness.js","chat-actions.js","conversation.js"]) vm.runInContext(fs.readFileSync(base+name,"utf8"),ctx);
+ await vm.runInContext("init()",ctx);
+ assert.equal(vm.runInContext("tab",ctx),"chat");
+ await vm.runInContext("phoneSend('오늘 기록으로 이야기하자')",ctx);
+ assert.match(calls.find(c=>c.action==="api").data.payload.text, /"total_steps":987/);
+ assert.equal(vm.runInContext("phoneThread.at(-1).text",ctx),"점심 뒤에 5분 쉬어요.");
+ await vm.runInContext("phoneCall()",ctx);
+ assert.deepEqual(calls.filter(c=>["record","speakTurn"].includes(c.action)).map(c=>c.action),["record","speakTurn","record"]);
+ assert.equal(vm.runInContext("inCall",ctx),false);
+ elements.get("consent").checked=false;
+ const n=calls.filter(c=>c.action==="api").length;
+ await vm.runInContext("phoneSend('근처 내과 찾아줘')",ctx);
+ assert.equal(calls.filter(c=>c.action==="api").length,n);
+ assert.equal(vm.runInContext("phoneThread.at(-1).map",ctx),"내과");
+ await vm.runInContext("phoneSend('선택한 내용만 사용해줘')",ctx);
+ assert.equal(vm.runInContext("typeof pendingChat",ctx),"function");
+ elements.get("chatHealthUse").checked=false;elements.get("consent").checked=true;
+ await vm.runInContext("window.resumePendingChat()",ctx);
+ assert.ok(!calls.filter(c=>c.action==="api").at(-1).data.payload.text.includes("total_steps"));
+ assert.match(calls.filter(c=>c.action==="api").at(-1).data.payload.text,/웰시코기/);
+ const run = code => vm.runInContext(code,ctx);
+ elements.get("consent").checked = false;
+ const before = calls.filter(c=>c.action==="api").length;
+ assert.match(await run("phoneSend('할 일에 발표 자료 정리 추가해줘')"), /발표 자료 정리/);
+ await run("phoneSend('발표 자료 정리를 할 일에 추가해줘')");
+ assert.equal(calls.filter(c=>c.action==="tasks").length,1);
+ assert.match(await run("phoneSend('내 할 일 보여줘')"), /남은 할 일.*\n발표 자료 정리/);
+ await run("phoneSend('공유할 문구: 회의는 4시!')");
+ assert.equal(run("phoneThread.at(-1).shareText"), "회의는 4시!");
+ assert.equal(calls.filter(c=>c.action==="shareText").length,0);
+ await run("phoneSend('지금 숨을 못 쉬겠어, 근처 병원 찾아줘')");
+ assert.equal(run("phoneThread.at(-1).emergency"),true);
+ assert.equal(calls.filter(c=>c.action==="emergencyDial").length,0);
+ await run("phoneSend('할 일에 회의 자료 추가해줘')");
+ assert.match(await run("phoneSend('그거 완료했어')"),/어떤 할 일/);
+ await run("phoneSend('할 일 완료: 발표 자료 정리')");
+ assert.match(await run("phoneSend('그거 완료했어')"), /완료/);
+ assert.equal(run("deviceTasks.length"),0);
+ assert.equal(calls.filter(c=>c.action==="api").length,before);
+ await run("phoneSend('수면 조언도 해주고 근처 내과도 찾아줘')");
+ assert.equal(run("typeof pendingChat"), "function");
+ await run("window.clearPhoneThread('session_after_revoke')");
+ assert.equal(run("phoneThread.length"),0);
+ assert.equal(run("session"),"session_after_revoke");
+ elements.get("consent").checked=true;
+ elements.get("chatHealthUse").checked=true;
+ await run("phoneSend('어제 수면은 어땠어?')");
+ const yesterday = new Date();yesterday.setDate(yesterday.getDate()-1);
+ assert.equal(calls.filter(c=>c.action==="chatToday").at(-1).data.date, run("iso(new Date("+yesterday.getTime()+"))"));
+ holdReply=true;
+ const pending=run("phoneSend('동의를 바꿀 때 도착하는 답변')");
+ while(deferredApi===null) await new Promise(r=>setImmediate(r));
+ assert.equal(elements.get("chatThinking").hidden,false);
+ await run("window.resetSharing('rotated')");
+ elements.get("consent").checked=true;
+ ctx.wellnessReply(deferredApi,{text:"지워야 할 이전 답변",chatResponse:"지워야 할 이전 답변"},null);
+ await pending;
+ assert.equal(run("phoneThread.length"),0);
+ assert.equal(run("session"),"rotated");
+ assert.equal(elements.get("chatThinking").hidden,true);
+ console.log("PASS: chat and voice share context; device tasks, sharing preview, emergency requests, dates, consent reset and stale replies.");
+})().catch(e=>{console.error(e);process.exit(1)});

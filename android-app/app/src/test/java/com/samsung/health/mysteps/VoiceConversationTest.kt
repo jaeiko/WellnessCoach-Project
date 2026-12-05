@@ -7,6 +7,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceConversationTest {
+    @Test fun acceptsNaturalHangupButNotQuotedOrNegatedRequests() {
+        for (text in listOf("이제 끊자", "전화 끊어주세요!", "통화 마칠게요.", "통화 그만")) assertTrue(text, isVoiceHangup(text))
+        for (text in listOf("통화 종료라는 말이 뭐야?", "전화 끊지 마", "끝나면 전화 끊어줘", "커피를 끊을게")) assertFalse(text, isVoiceHangup(text))
+    }
     @Test fun listensAgainOnlyAfterPlaybackAndTheHangupWordIsNeverSent() = runTest {
         val spoken = ArrayDeque(listOf("오늘 수면은?", "그럼 오후엔?", "통화 종료"))
         val events = mutableListOf<String>()

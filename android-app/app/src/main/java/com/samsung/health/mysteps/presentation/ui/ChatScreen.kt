@@ -1,6 +1,8 @@
 package com.samsung.health.mysteps.presentation.ui
 
 import android.Manifest
+import android.content.Intent
+import android.widget.Toast
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -104,7 +106,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
         }
     }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) begin()
+        if (granted && (demo || viewModel.sharingAllowed.value) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) begin()
         else if (!granted) notice = "통화하려면 마이크를 허용해 주세요. 글로는 바로 대화할 수 있어요."
     }
     fun requestMic() {
@@ -117,7 +119,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
     }
     fun send(text: String) {
         if (text.isBlank() || sending || phase != null || text.length > limit) return
-        if (!demo && !sharing && !CareSearch.requested(text)) {
+        if (!demo && !sharing && !viewModel.isDeviceCommand(text) && (!CareSearch.requested(text) || CareSearch.includesHealthQuestion(text))) {
             input = text
             onReview { if (viewModel.sendMessage(text.trim(), currentDay, currentLive) != null) { input = ""; notice = "" } }
             return
@@ -151,7 +153,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
                     Image(painterResource(R.drawable.brand_mark), null, Modifier.size(38.dp))
                 }
                 Spacer(Modifier.width(10.dp))
-                Text("먼저봄", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("웰시코기", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { sheet = true }) { Text(dataStatus, style = MaterialTheme.typography.labelMedium) }
                 FilledTonalButton(onClick = ::toggleCall, enabled = phase != null || !sending,
                     contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -161,18 +163,28 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
             }
         }
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
-        if (phase != null) Text(phase!!.description, Modifier.fillMaxWidth().background(colors.primaryContainer).padding(horizontal = 18.dp, vertical = 7.dp),
-            color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+        phase?.let { mode ->
+            Row(Modifier.fillMaxWidth().background(colors.primaryContainer).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(mode.description, Modifier.weight(1f).padding(vertical = 7.dp), color = colors.onPrimaryContainer,
+                    style = MaterialTheme.typography.bodyMedium)
+                if (mode == VoicePhase.SPEAKING) TextButton(onClick = audio::interruptSpeech) { Text("내가 말할게") }
+            }
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (thread.isEmpty()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = if (maxHeight > 320.dp) 28.dp else 8.dp),
                     verticalArrangement = Arrangement.Top) {
                     item {
                         Spacer(Modifier.height((maxHeight * 0.12f).coerceIn(4.dp, 66.dp)))
-                        Text("오늘은 어때요?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Image(painterResource(R.drawable.corgi), "웰시코기 웰코", Modifier.size(80.dp, 58.dp))
+                            Text("오늘은 어때요?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                        }
                         Spacer(Modifier.height(12.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SuggestionChip(onClick = { send("잠을 설쳤는데 오늘은 어떻게 쉴까?") }, label = { Text("잠을 설쳤어") })
+                            SuggestionChip(onClick = { send("할 일 보여줘") }, label = { Text("내 할 일") })
                             SuggestionChip(onClick = { send("근처 병원을 찾아줘") }, label = { Text("주변 병원 찾기") })
                         }
                         if (!demo && maxHeight > 280.dp) {
@@ -200,7 +212,7 @@ fun ChatScreen(viewModel: MainViewModel, onDaily: () -> Unit, onReview: (() -> U
                 }
             } else LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (sending) item { Text("답변을 쓰고 있어요.", style = MaterialTheme.typography.labelMedium) }
+                if (sending) item(key = "thinking") { ThinkingCorgi() }
                 items(thread.asReversed()) { message ->
                     val proposed = activeSuggestion != null && message.timestamp == guide.suggestedAt && message.text == activeSuggestion
                     MessageBubble(message, proposed)
@@ -265,7 +277,10 @@ private fun MessageBubble(message: ChatMessage, proposed: Boolean) {
     val user = message.sender == Sender.USER
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
-        if (proposed) Text("먼저봄이 먼저 건넨 제안", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+        if (!user) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Image(painterResource(R.drawable.corgi_face), null, Modifier.size(28.dp))
+            Text(if (proposed) "웰코가 먼저 건넨 제안" else "웰코", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+        }
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.CenterEnd else Alignment.CenterStart) {
         Surface(Modifier.widthIn(max = minOf(560.dp, maxWidth * if (user) 0.83f else 0.94f)),
             shape = RoundedCornerShape(18.dp),
@@ -273,6 +288,17 @@ private fun MessageBubble(message: ChatMessage, proposed: Boolean) {
             Text(message.text, Modifier.padding(horizontal = if (user) 14.dp else 3.dp, vertical = if (user) 10.dp else 3.dp),
                 style = MaterialTheme.typography.bodyLarge)
         }
+        }
+        if (message.emergency) OutlinedButton(onClick = {
+            try { context.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:119"))) }
+            catch (_: android.content.ActivityNotFoundException) { Toast.makeText(context, "휴대폰의 전화 앱에서 119를 눌러 주세요.", Toast.LENGTH_LONG).show() }
+        }) { Text("한국 119 전화 열기") }
+        message.shareText?.let { text ->
+            OutlinedButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                try { context.startActivity(Intent.createChooser(send, null)) }
+                catch (_: android.content.ActivityNotFoundException) { Toast.makeText(context, "공유할 앱을 열 수 없어요.", Toast.LENGTH_SHORT).show() }
+            }) { Text("공유할 앱 선택") }
         }
         message.nearbyCategory?.let { category ->
             OutlinedButton(onClick = { NearbyCare.open(context, category) }) { Text("주변 병원 지도") }

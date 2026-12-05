@@ -10,5 +10,8 @@ data class ChatMessage(
     val text: String,
     val sender: Sender,
     val timestamp: Long = System.currentTimeMillis(),
-    val nearbyCategory: String? = null
+    val nearbyCategory: String? = null,
+    val shareText: String? = null,
+    val onDevice: Boolean = false,
+    val emergency: Boolean = false
 )

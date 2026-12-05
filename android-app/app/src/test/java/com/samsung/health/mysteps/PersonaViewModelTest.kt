@@ -22,7 +22,9 @@ class PersonaViewModelTest {
     private lateinit var vm: MainViewModel
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
+        every { identity.coachStyle } returns "웰시코기 웰코"
         every { identity.sharingAllowed } returns true
+        every { identity.commands } returns ChatCommands(java.io.File("../../mobile-ui/chat-commands.tsv").readText())
         every { identity.recentChat() } returns emptyList()
         every { identity.chatSession() } returns "session_test"
         every { identity.rememberChat(any()) } just Runs
@@ -52,7 +54,7 @@ class PersonaViewModelTest {
         val date = LocalDate.now().minusDays(5)
         vm.onDateSelected(date); advanceUntilIdle()
         coEvery { api.sendMessage(any(), any()) } returns ChatResponse("답변")
-        vm.sendMessage("선택한 기록 분석해줘")
+        vm.sendMessage("선택한 기록 분석해줘", attachRecords = true)
         vm.onDateSelected(LocalDate.now())
         advanceUntilIdle()
         coVerify { api.sendMessage(match { it.healthData?.get("date") == date.toString() }, any()) }
@@ -66,7 +68,7 @@ class PersonaViewModelTest {
             if (requests.size == 1) throw java.io.IOException("offline")
             ChatResponse("답변")
         }
-        vm.sendMessage("이날 얼마나 걸었어?")
+        vm.sendMessage("이날 얼마나 걸었어?", attachRecords = true)
         advanceUntilIdle()
         vm.onDateSelected(first.plusDays(1))
         advanceUntilIdle()
@@ -75,6 +77,28 @@ class PersonaViewModelTest {
         assertEquals(first.toString(), requests.first().healthData?.get("date"))
         assertEquals(requests.first().healthData, requests.last().healthData)
     }
+    @Test fun healthWordsAloneDoNotAttachPrivateMeasurements() = runTest(dispatcher) {
+        advanceUntilIdle()
+        coEvery { api.sendMessage(any(), any()) } returns ChatResponse("수면에 대한 설명")
+        vm.sendMessage("수면이 뭐야?", attachRecords = false)
+        advanceUntilIdle()
+        coVerify { api.sendMessage(match { it.healthData == null }, any()) }
+    }
+
+    @Test fun revokingAndRegrantingDropsPendingReplyAndRetry() = runTest(dispatcher) {
+        advanceUntilIdle()
+        coEvery { api.sendMessage(any(), any()) } coAnswers { delay(1000); ChatResponse("옛 답변") }
+        vm.sendMessage("동의를 철회할 대화")
+        runCurrent()
+        vm.setSharingAllowed(false)
+        vm.setSharingAllowed(true)
+        advanceUntilIdle()
+        vm.retryMessage()
+        assertEquals(1, vm.chatMessages.value.size)
+        assertNull(vm.failedMessage.value)
+        assertFalse(vm.isSending.value)
+    }
+
     @Test fun networkFailureKeepsRetryAndResetsSending() = runTest(dispatcher) {
         advanceUntilIdle()
         coEvery { api.sendMessage(any(), any()) } throws java.io.IOException("offline")

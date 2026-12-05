@@ -1,6 +1,7 @@
 package com.samsung.health.mysteps.data
 
 import android.content.Context
+import com.samsung.health.mysteps.domain.*
 import com.google.gson.Gson
 import com.samsung.health.mysteps.data.model.ChatMessage
 import com.google.firebase.auth.FirebaseAuth
@@ -18,6 +19,21 @@ import javax.inject.Singleton
 class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
     private val preferences = context.getSharedPreferences("wellness_privacy", Context.MODE_PRIVATE)
     private val lock = Mutex()
+    val coachStyle by lazy { context.assets.open("coach-voice.txt").bufferedReader().use { it.readText().trim() } }
+    val commands by lazy {
+        ChatCommands(context.assets.open("chat-commands.tsv").bufferedReader().use { it.readText() })
+    }
+
+    @Synchronized
+    fun runCommand(command: DeviceCommand, lastAnswer: String?): DeviceReply {
+        if (command.action !in setOf("add", "one", "done", "tasks")) return deviceReply(command, emptyList(), lastAnswer)
+        val raw = preferences.getString("device_tasks", "[]")
+        val tasks = Gson().fromJson(raw, Array<String>::class.java).toList()
+        val result = deviceReply(command, tasks, lastAnswer)
+        if (result.tasks != tasks && !preferences.edit().putString("device_tasks", Gson().toJson(result.tasks)).commit())
+            error("할 일을 저장하지 못했어요. 다시 시도해 주세요.")
+        return result
+    }
 
     init {
         val installation = java.io.File(context.noBackupFilesDir, "local-consent-v1")

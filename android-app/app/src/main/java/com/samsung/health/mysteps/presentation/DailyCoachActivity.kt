@@ -97,7 +97,7 @@ class DailyCoachActivity : ComponentActivity() {
                     item { Text("어떤 기록을 함께 볼까요?", style = MaterialTheme.typography.titleMedium) }
                     item { Toggle("워치 기록 받기", settings.watch, store::watch) }
                     if (settings.watch) item { Text(when {
-                        packet == null -> "워치에서 먼저봄을 열고 ‘일상 연동 시작’을 눌러주세요."
+                        packet == null -> "워치에서 웰시코기를 열고 ‘일상 연동 시작’을 눌러주세요."
                         packet?.stopped == true -> "워치에서 연동을 중지했어요."
                         now - (packet?.sent ?: 0L) > 90_000 -> "워치 연결을 기다리고 있어요. 마지막으로 받은 시각은 ${clock.format(Instant.ofEpochMilli(packet!!.sent))}"
                         else -> "워치가 연결됐어요. 마지막으로 받은 시각은 ${clock.format(Instant.ofEpochMilli(packet!!.sent))}"
@@ -170,7 +170,7 @@ class DailyCoachActivity : ComponentActivity() {
                         } else Text("내 응답: ${settings.outcome}", style = MaterialTheme.typography.bodySmall)
                     }
                     item { Text("내 기록으로 묻기", style = MaterialTheme.typography.titleMedium) }
-                    items(history.size) { i -> Text((if (history[i]["role"] == "user") "나\n" else "먼저봄\n") + history[i]["text"]) }
+                    items(history.size) { i -> Text((if (history[i]["role"] == "user") "나\n" else "웰코\n") + history[i]["text"]) }
                     item {
                         OutlinedTextField(query, { query = it.take(1600) }, modifier = Modifier.fillMaxWidth(), label = { Text("잠을 설쳤는데 오늘은 어떻게 보낼까?") })
                         Button(enabled = !busy && query.isNotBlank(), onClick = {
@@ -191,7 +191,7 @@ class DailyCoachActivity : ComponentActivity() {
                                 } finally { busy = false }
                             }
                         }) { Text(if (busy) "응답 기다리는 중" else if (allowed) "기록과 질문 보내기" else "전송 안내 보기") }
-                        Text("질문을 보내면 내 목표와 위에서 선택한 기록을 먼저봄과 AI 제공자가 함께 읽어요.",
+                        Text("질문을 보내면 내 목표와 위에서 선택한 기록을 웰코와 AI 제공자가 함께 읽어요.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }

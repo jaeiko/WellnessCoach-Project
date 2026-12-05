@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">먼저봄</string>
+    <string name="app_name">웰시코기</string>
 
     <string name="StatusCalculating">측정 중이에요.</string>
     <string name="StatusDeviceMoving">워치를 잠시 가만히 두세요.</string>

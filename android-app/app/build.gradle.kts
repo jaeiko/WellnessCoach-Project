@@ -16,8 +16,8 @@ android {
     defaultConfig {
         minSdk = 30
         targetSdk = 36
-        versionName = "2.2.1"
-        versionCode = 7
+        versionName = "2.3.0"
+        versionCode = 9
         val demo = providers.gradleProperty("wellnessDemo").orNull == "true"
         buildConfigField("boolean", "WELLNESS_DEMO", demo.toString())
         val apiUrl = providers.gradleProperty("wellnessApiUrl").orNull ?: "http://10.0.2.2:8000/"

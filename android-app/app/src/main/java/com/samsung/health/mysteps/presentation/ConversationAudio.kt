@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.selects.select
 import java.util.Locale
 import java.util.UUID
 
@@ -65,15 +66,19 @@ class ConversationAudio(private val context: Context) {
     }
 
     suspend fun speak(text: String) {
-        if (tts == null) tts = TextToSpeech(context.applicationContext) { ready.complete(it == TextToSpeech.SUCCESS) }
-        val engine = checkNotNull(tts)
-        check(withTimeoutOrNull(8_000) { ready.await() } == true && engine.setLanguage(Locale.KOREAN) >= 0) {
-            "한국어 음성을 재생할 수 없어요. 답변은 채팅에 남겼어요."
-        }
         val finished = CompletableDeferred<Boolean>()
         val id = UUID.randomUUID().toString()
         speaking = finished
         try {
+            if (tts == null) tts = TextToSpeech(context.applicationContext) { ready.complete(it == TextToSpeech.SUCCESS) }
+            val engine = checkNotNull(tts)
+            val loaded = withTimeoutOrNull(8_000) {
+                select { ready.onAwait { it }; finished.onAwait { false } }
+            }
+            if (finished.isCompleted) return
+            check(loaded == true && engine.setLanguage(Locale.KOREAN) >= 0) {
+                "한국어 음성을 재생할 수 없어요. 답변은 채팅에 남겼어요."
+            }
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) { if (utteranceId == id) finished.complete(true) }
@@ -82,12 +87,13 @@ class ConversationAudio(private val context: Context) {
             })
             check(engine.speak(text.take(TextToSpeech.getMaxSpeechInputLength()), TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS &&
                 withTimeoutOrNull(180_000) { finished.await() } == true) { "답변을 읽지 못했어요. 채팅에서 확인해 주세요." }
-        } finally { engine.stop(); speaking = null }
+        } finally { tts?.stop(); speaking = null }
     }
 
     fun stopListening(cancel: Boolean) {
         if (cancel) { transcript?.complete(""); recognizer?.cancel() } else recognizer?.stopListening()
     }
+    fun interruptSpeech() { speaking?.complete(true); tts?.stop() }
     fun stop() { stopListening(true); speaking?.complete(false); tts?.stop() }
     fun close() { stop(); tts?.shutdown(); tts = null }
 }
