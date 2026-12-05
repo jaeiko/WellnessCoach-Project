@@ -106,6 +106,6 @@ App Store Connect에는 실제 운영자의 개인정보 처리방침과 지원 
 
 첫 실행에서 휴대폰 번호를 확인한 다음 Android는 삼성 헬스나 헬스 커넥트의 읽기 항목을 하나 이상 선택한다. iPhone은 Apple 건강 권한 화면에서 항목을 선택한다. Apple은 읽기를 거절한 상태와 읽을 값이 없는 상태를 구별해 알려주지 않는다. 이미 익명으로 로그인한 사람은 같은 사용자 ID에 번호를 연결한다. 번호가 다른 계정과 충돌하면 기존 기록을 유지한다.
 
-Cloud Shell에서 `python3 deploy/phone_setup.py`를 실행하면 연결된 Firebase 프로젝트의 SMS 설정과 iOS 앱 ID를 확인한다. 한국으로 문자 발송을 활성화하기로 정한 경우 `--enable-kr`를 사용한다. 기존 허용 국가를 유지한다. Android의 Firebase 앱 등록에는 배포 서명의 SHA-1과 SHA-256을 등록한다. iPhone은 Xcode의 `WELCO_FIREBASE_APP_ID`에 프로젝트의 공개 iOS 앱 ID를 넣는다. 같은 체크아웃에서 `python3 deploy/phone_setup.py --from-plist GoogleService-Info.plist`를 실행해도 된다. 실기기에서 SMS 수신 후 링크를 마치고 같은 계정으로 재로그인해 이전 문진을 확인한다.
+Cloud Shell에서 `python3 deploy/phone_setup.py`를 실행하면 연결된 Firebase 프로젝트의 SMS 설정과 iOS 앱 ID를 확인한다. 한국으로 문자 발송을 활성화하기로 정한 경우 `--enable-kr`를 사용한다. 기존 허용 국가를 유지한다. Android의 Firebase 앱 등록에는 배포 서명의 SHA-1과 SHA-256을 등록한다. iPhone은 등록된 `com.wellnesscoach.mobile`의 공개 앱 ID가 빌드 설정에 들어 있다. 앱 등록을 교체할 경우 같은 체크아웃에서 `python3 deploy/phone_setup.py --from-plist GoogleService-Info.plist`를 실행해도 된다. 실기기에서 SMS 수신 후 링크를 마치고 같은 계정으로 재로그인해 이전 문진을 확인한다.
 
 서울 서버는 식사 사진을 기존 채팅 프로젝트의 Vertex AI에 전달한다. 음성은 같은 서버에서 1회용 연결 코드를 확인한 뒤 Vertex AI Gemini 3.8 Live로 중계한다. Cloud Run과 Firestore는 서울이며 음성 모델의 위치는 `WELLNESS_VERTEX_LIVE_LOCATION`에서 정한다. 앱은 해당 지역과 전송 항목을 설명한 다음 동의를 받는다. [Vertex AI 실시간 음성](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/live-api)

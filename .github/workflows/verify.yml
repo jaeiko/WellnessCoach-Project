@@ -112,6 +112,8 @@ jobs:
           release_plist="$RUNNER_TEMP/WellnessRelease/Build/Products/Release-iphoneos/WellnessCoach.app/Info.plist"
           test "$(plutil -extract CFBundleIdentifier raw "$release_plist")" = com.wellnesscoach.mobile
           test "$(plutil -extract WellnessAPIURL raw "$release_plist")" = "https://wellnesscoach-api-igxanzysnq-du.a.run.app/"
+          test "$(plutil -extract FirebasePhoneAppID raw "$release_plist")" = "1:1061722726981:ios:d5baafa71f938653a6f92c"
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$release_plist")" = "app-1-1061722726981-ios-d5baafa71f938653a6f92c"
           plutil -extract FirebaseAPIKey raw "$release_plist" | grep -Eq '^AIza[A-Za-z0-9_-]{35}$'
       - name: Build iPhone simulator app
         run: xcodebuild -project ios-app/WellnessCoach.xcodeproj -scheme WellnessCoach -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/WellnessBuild" CODE_SIGNING_ALLOWED=NO build

@@ -13,15 +13,31 @@ from urllib.request import Request, urlopen
 PROJECT = "wellnesscoach-agentic-ai"
 BUNDLE = "com.wellnesscoach.mobile"
 CONFIG = "https://identitytoolkit.googleapis.com/admin/v2/projects/" + PROJECT + "/config"
+READ_CONFIG = CONFIG + "?" + urlencode({"fields":"signIn/phoneNumber/enabled,smsRegionConfig"})
 IOS = "https://firebase.googleapis.com/v1beta1/projects/" + PROJECT + "/iosApps"
 
 
 def fetch(token, url, body=None):
     request = Request(url, method="GET" if body is None else "PATCH",
-                      headers={"Authorization":"Bearer " + token, "Content-Type":"application/json"},
+                      headers={"Authorization":"Bearer " + token, "X-Goog-User-Project":PROJECT, "Content-Type":"application/json"},
                       data=None if body is None else json.dumps(body).encode())
     with urlopen(request, timeout=25) as reply:
         return json.load(reply)
+
+
+def error_summary(error):
+    if not isinstance(error, HTTPError):
+        return str(error)
+    try:
+        details = json.load(error).get("error", {}).get("details", [])
+    except (TypeError, ValueError):
+        details = []
+    fields = []
+    for detail in details:
+        if isinstance(detail, dict):
+            fields.extend((detail.get("reason"), (detail.get("metadata") or {}).get("permission")))
+    labels = [item for item in fields if isinstance(item,str) and re.fullmatch(r"[A-Za-z0-9._-]{1,100}",item)]
+    return " ".join(["HTTP", str(error.code), *labels])
 
 
 def korean_sms_update(config):
@@ -93,17 +109,17 @@ def main():
                 if options.write_ios_config:
                     write_ios_config(app_id)
                 continue
-            config = fetch(token, CONFIG)
+            config = fetch(token, READ_CONFIG)
             if options.enable_kr:
                 changes, paths = korean_sms_update(config)
                 if paths:
                     fetch(token, CONFIG + "?" + urlencode({"updateMask":",".join(paths)}), changes)
-                    config = fetch(token, CONFIG)
+                    config = fetch(token, READ_CONFIG)
             _, paths = korean_sms_update(config)
             print("Firebase phone sign-in:", "enabled" if config.get("signIn",{}).get("phoneNumber",{}).get("enabled") else "disabled")
             print("Korea SMS routing:", "allowed" if "smsRegionConfig" not in paths else "not allowed")
         except (HTTPError, ValueError, OSError) as exc:
-            print(name + " settings:", "HTTP " + str(exc.code) if isinstance(exc, HTTPError) else str(exc), file=sys.stderr)
+            print(name + " settings:", error_summary(exc), file=sys.stderr)
             if (name == "phone" and options.enable_kr) or (name == "ios" and options.write_ios_config):
                 return 1
     return 0
