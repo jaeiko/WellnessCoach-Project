@@ -24,6 +24,8 @@ class DailyCoachWorker @AssistedInject constructor(@Assisted context: Context, @
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         if (BuildConfig.WELLNESS_DEMO || !identity.sharingAllowed || !store.settings.value.automatic) return Result.success()
+        val uid = identity.verifiedPhoneUid ?: return Result.success()
+        if (!identity.healthSetupComplete(uid)) return Result.success()
         return try {
             val version = store.generation()
             val suggestion = gateway.checkIn()

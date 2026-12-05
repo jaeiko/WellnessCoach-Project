@@ -185,6 +185,16 @@ class MainViewModel @Inject constructor(
                         access = HistoryAccess(connectSteps = !missing, connectSleep = !missing),
                         hasRecords = !missing, message = if (missing) "삼성 헬스를 연결하면 걸음과 수면을 볼 수 있어요." else null)
                 } else {
+                    val uid = identity.verifiedPhoneUid
+                    if (uid == null) {
+                        _state.value = State()
+                        return@launch
+                    }
+                    if (!identity.healthSetupComplete(uid)) {
+                        val access = healthHistory.access()
+                        _state.value = State(access = access, permissionsGranted = access.any)
+                        return@launch
+                    }
                     val day = healthHistory.day(date)
                     _state.value = State(permissionsGranted = day.access.any, steps = day.steps, sleepData = day.sleep,
                         access = day.access, hasRecords = day.steps.count != null || day.sleep != null,

@@ -71,6 +71,9 @@ class UserIdentity @Inject constructor(@ApplicationContext context: Context) {
             edit.apply()
         }
 
+    val verifiedPhoneUid: String?
+        get() = FirebaseAuth.getInstance().currentUser?.takeIf { !it.phoneNumber.isNullOrBlank() }?.uid
+
     fun healthSetupComplete(uid: String) = preferences.getString("setup_uid", null) == uid
 
     var dayAttachment: Boolean

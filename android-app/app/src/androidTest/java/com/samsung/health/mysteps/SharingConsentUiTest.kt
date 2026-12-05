@@ -19,6 +19,22 @@ import org.junit.Test
 class SharingConsentUiTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun healthSetupOnlyContinuesAfterReadPermission() {
+        val granted = mutableStateOf(false)
+        var finished = false
+        compose.setContent {
+            val activity = checkNotNull(androidx.activity.compose.LocalActivity.current)
+            PhoneAppTheme(false) {
+                com.samsung.health.mysteps.presentation.ui.FirstRun(activity, true, granted.value,
+                    connect = { granted.value = true }, verified = {}, finish = { finished = it })
+            }
+        }
+        compose.onNodeWithText("채팅 시작").assertDoesNotExist()
+        compose.onNodeWithText("건강 앱 연결").performClick()
+        compose.onNodeWithText("채팅 시작").performClick()
+        compose.runOnIdle { assertTrue(finished) }
+    }
+
     @Test fun thinkingFaceMovesOnlyWhileWaitingAndCanRemainStill() {
         val waiting = mutableStateOf(true)
         val motion = mutableStateOf(true)

@@ -23,6 +23,8 @@ class LiveWearChatTest {
             val history = mockk<HealthHistory>()
             coEvery { history.day(any()) } returns DayHistory(HistoryAccess(), com.samsung.health.mysteps.data.model.StepData(null, 0, arrayListOf()), null)
             val identity = mockk<UserIdentity>()
+            every { identity.verifiedPhoneUid } returns "phone-fixture"
+            every { identity.healthSetupComplete("phone-fixture") } returns true
             every { identity.coachStyle } returns "웰시코기 웰코"
             every { identity.sharingAllowed } returns true
             every { identity.commands } returns ChatCommands(java.io.File("../../mobile-ui/chat-commands.tsv").readText())

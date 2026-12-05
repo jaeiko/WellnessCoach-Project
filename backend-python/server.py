@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import json
 import logging
 from pathlib import Path
+import re
 from fastapi.responses import FileResponse
 from coach_media import VoiceRequest, MealRequest, clean_photo, describe_meal, provider_failure, uses_vertex, voice_ticket
 import os
@@ -14,7 +15,7 @@ from reflections import Reflection, respond
 from survey import survey_day, survey_request
 from datetime import date
 
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from pydantic import BaseModel, Field, field_validator
 from util import get_health_questionnaire
 
@@ -152,13 +153,15 @@ def create_app(service=None, mode: str | None = None, token_verifier=None) -> Fa
     media_files = Path(__file__).parent / "live_audio"
 
     @application.get("/live-call/{asset}")
-    async def call_asset(asset: str):
+    async def call_asset(asset: str, request: Request):
         media = {"index.html": "text/html", "live.js": "text/javascript", "capture.js": "text/javascript", "call.css": "text/css"}
         if asset not in media:
             raise HTTPException(404)
+        hostname = request.url.hostname or ""
+        relay_origin = " wss://" + hostname if re.fullmatch(r"[A-Za-z0-9.-]+", hostname) else ""
         headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                    "Permissions-Policy": "microphone=(self), camera=()",
-                   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com; frame-ancestors 'none'"}
+                   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'" + relay_origin + " wss://generativelanguage.googleapis.com; frame-ancestors 'none'"}
         return FileResponse(media_files / asset, media_type=media[asset], headers=headers)
 
     async def media_user(req, authorization, consent):

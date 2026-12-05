@@ -109,6 +109,7 @@ class MediaRoutes(unittest.TestCase):
             r=self.client.get("/live-call/"+name)
             self.assertEqual(r.status_code,200)
             self.assertIn("wss://generativelanguage.googleapis.com",r.headers["content-security-policy"])
+            self.assertIn("wss://testserver",r.headers["content-security-policy"])
         self.assertEqual(self.client.get("/live-call/server.py").status_code,404)
 
 

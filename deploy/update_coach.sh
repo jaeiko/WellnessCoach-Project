@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Stage the update on the existing Seoul service, then switch traffic after both checks pass.
 set -euo pipefail
+stage_only=false
+case "${1:-}" in
+  "") ;;
+  --stage-only) stage_only=true ;;
+  *) echo "Usage: bash deploy/update_coach.sh [--stage-only]" >&2; exit 2 ;;
+esac
 project=wellnesscoach-agentic-ai
 region=asia-northeast3
 service=wellnesscoach-api
@@ -22,8 +28,13 @@ else
 fi
 snapshot=$(gcloud run services describe "$service" "${args[@]}" --format=json)
 read -r candidate revision < <(python3 -c 'import json,sys;r=next(x for x in json.load(sys.stdin)["status"]["traffic"] if x.get("tag")==sys.argv[1]);print(r["url"],r["revisionName"])' "$tag" <<<"$snapshot")
+printf 'Checking %s at %s\n' "$revision" "$candidate"
 python3 "$root/deploy/verify_service.py" "$candidate"
 python3 "$root/deploy/verify_media.py" "$candidate"
+if [[ "$stage_only" == true ]]; then
+  echo "PASS staged revision $revision. Production traffic was not changed."
+  exit 0
+fi
 # Do not overwrite traffic if someone else released while the checks were running.
 expected=$(python3 -c 'import json,sys;print(next(x["revisionName"] for x in json.load(sys.stdin)["status"]["traffic"] if x.get("percent")==100))' <<<"$before")
 current=$(gcloud run services describe "$service" "${args[@]}" --format=json | python3 -c 'import json,sys;print(next((x["revisionName"] for x in json.load(sys.stdin)["status"]["traffic"] if x.get("percent")==100),""))')
