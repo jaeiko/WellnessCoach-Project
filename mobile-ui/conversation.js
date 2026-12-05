@@ -157,6 +157,7 @@ async function phoneSend(text) {
           history: prompt.length <= 4000 ? history : [{role:"user",text:context.slice(0,4000)}, ...history.slice(-9)]};
         answer = coachText((await api("reflection", payload)).text);
       }
+      answer = replyForQuestion(answer, text);
       if (!el("consent").checked) return null;
     }
     if (epoch !== threadEpoch) return null;

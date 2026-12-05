@@ -41,3 +41,9 @@ function deviceReply(command, tasks, lastAnswer) {
     default: return reply("이 앱에서 대신 전송하거나 결제할 수는 없어요. 보낼 문구나 준비할 내용을 같이 정리할 수 있어요.");
   }
 }
+
+function replyForQuestion(answer, question) {
+  const brief = /한\s*(?:줄|문장)|(?:시간|장소|이름|숫자|수치|결과|답변?)만|들어\s*(?:줘|주세요)/;
+  const preserve = /질문(?:을|으로)?\s*(?:써|만들|추천|작성)|자해|자살|죽고\s*싶|응급|119|숨을\s*못/;
+  return brief.test(question) && !preserve.test(question) ? answer.replace(/([.!。…])\s+[^.!?。！？]*[?？]\s*$/, "$1").trim() : answer;
+}

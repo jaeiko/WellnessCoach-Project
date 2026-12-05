@@ -171,7 +171,9 @@ class MainViewModel @Inject constructor(
             else -> selected
         }
         val freshDaily = attachDaily && date == today && dailySettings.value.receiving
-        val prior = _chatMessages.value.drop(1).filterNot { it.onDevice }
+        val prior = _chatMessages.value.drop(1).zipWithNext()
+            .filter { (user, answer) -> user.sender == Sender.USER && answer.sender == Sender.MODEL && !user.onDevice && !answer.onDevice }
+            .takeLast(5).flatMap { (user, answer) -> listOf(user, answer) }
         val privateTurn = !BuildConfig.WELLNESS_DEMO && !needsCoachTool(message)
         val history = prior.takeLast(10).map {
             mapOf("role" to (if (it.sender == Sender.USER) "user" else "assistant"), "text" to it.text.take(4000))
@@ -220,7 +222,7 @@ class MainViewModel @Inject constructor(
                 val response = request()
                 require(response.chatResponse.isNotBlank())
                 if (generation != conversationGeneration || (!BuildConfig.WELLNESS_DEMO && !identity.sharingAllowed)) return@async null
-                val reply = CoachCopy.plain(response.chatResponse)
+                val reply = CoachCopy.forQuestion(response.chatResponse, message)
                 _chatMessages.update { it + ChatMessage(text = reply, sender = Sender.MODEL, nearbyCategory = place) }
                 identity.rememberChat(_chatMessages.value.drop(1))
                 reply

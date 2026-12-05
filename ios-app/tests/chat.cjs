@@ -50,6 +50,8 @@ class Element {
  assert.ok(!calls.filter(c=>c.action==="api").at(-1).data.payload.text.includes("total_steps"));
  assert.match(calls.filter(c=>c.action==="api").at(-1).data.payload.text,/웰시코기/);
  const run = code => vm.runInContext(code,ctx);
+ assert.equal(run("replyForQuestion('오후 4시예요. 기분은 어때요?', '시간만 한 줄로')"), "오후 4시예요.");
+ assert.equal(run("replyForQuestion('곁에서 들을게요. 기억이 있나요?', '그냥 들어줘')"), "곁에서 들을게요.");
  elements.get("consent").checked = false;
  const before = calls.filter(c=>c.action==="api").length;
  assert.match(await run("phoneSend('할 일에 발표 자료 정리 추가해줘')"), /발표 자료 정리/);
